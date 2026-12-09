@@ -1,15 +1,14 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LEVEL_KEYS, canonicalPayload } from '../../supabase/functions/_shared/validation'
-import { PriceChart, type ChartLine } from '../components/Charts'
-import { Avatar, BigPrice, Button, Card, DirectionPill, Empty, Field, MockBadge, PageHeader, Pct, ProgressBar, StatusBadge, cx } from '../components/ui'
+import { PredictionChart, type ChartLevel } from '../components/PredictionChart'
+import { Avatar, BigPrice, Button, Card, DirectionPill, Empty, MockBadge, PageHeader, Pct, ProgressBar, StatusBadge, cx } from '../components/ui'
 import { getMarket } from '../data/markets'
-import { HOUR, getLivePrice, getSeries } from '../data/prices'
+import { getLivePrice, getSeries } from '../data/prices'
 import { CURRENT_USER_ID, getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
-import { formatDateTime, formatDuration, formatMarketPrice, formatNumber } from '../lib/format'
+import { formatDate, formatDateTime, formatDuration, formatMarketPrice, formatNumber } from '../lib/format'
 import { timeframeLabel } from '../lib/timeframes'
-import { lowerBound } from '../lib/tracking'
 import { sha256Hex, useApp, useLiveTick } from '../store/AppStore'
 import type { Market, Prediction } from '../types'
 import type { Evaluation } from '../lib/tracking'
@@ -24,7 +23,7 @@ interface LadderRow {
 }
 
 const toneText: Record<LadderTone, string> = { res: 'text-buy', sup: 'text-sell', buy: 'text-buy', sell: 'text-sell', ref: 'text-ink' }
-const toneChip: Record<LadderTone, string> = { res: 'bg-buy-soft text-buy', sup: 'bg-sell-soft text-sell', buy: 'bg-buy text-white', sell: 'bg-sell text-white', ref: 'bg-card text-ink' }
+const toneChip: Record<LadderTone, string> = { res: 'bg-buy-soft text-buy', sup: 'bg-sell-soft text-sell', buy: 'bg-buy text-white', sell: 'bg-sell text-white', ref: 'bg-gray-100 text-ink' }
 
 /** R3 … S3 plus reference and target, in strictly descending price order. */
 export function buildLadder(p: Prediction, e: Evaluation): LadderRow[] {
@@ -40,19 +39,30 @@ export function buildLadder(p: Prediction, e: Evaluation): LadderRow[] {
 
 function PriceLadder({ p, e, m }: { p: Prediction; e: Evaluation; m: Market }) {
   return (
-    <Card className="space-y-3 p-3">
-      <div className="px-2 pt-2 text-sm font-medium text-muted">Price levels</div>
+    <div className="space-y-2" data-testid="price-ladder">
       {buildLadder(p, e).map((r) => (
-        <div key={r.key} data-testid={`ladder-${r.key}`} className="rounded-2xl bg-white px-5 py-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className={cx('rounded-full px-3 py-1 text-sm font-bold', toneChip[r.tone])}>{r.label}</span>
-            <Pct value={(r.value - p.referencePrice) / p.referencePrice} className="text-base" />
+        <div key={r.key} data-testid={`ladder-${r.key}`} className="rounded-2xl bg-white px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-bold', toneChip[r.tone])}>{r.label}</span>
+            {r.note && <span className="text-sm text-muted">{r.note}</span>}
           </div>
-          <div className={cx('price-secondary mt-2', toneText[r.tone])}>{formatMarketPrice(m, r.value)}</div>
-          {r.note && <div className="mt-1 text-sm text-muted">{r.note}</div>}
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className={cx('price-secondary', toneText[r.tone])}>{formatMarketPrice(m, r.value)}</span>
+            <Pct value={(r.value - p.referencePrice) / p.referencePrice} className="ml-auto text-[15px]" />
+          </div>
         </div>
       ))}
-    </Card>
+    </div>
+  )
+}
+
+function Metric({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-3xl bg-card px-4 py-3.5">
+      <div className="truncate text-sm font-medium text-muted">{label}</div>
+      <div className="num mt-1 truncate text-[clamp(18px,5.3vw,30px)] font-bold leading-tight">{value}</div>
+      {children}
+    </div>
   )
 }
 
@@ -60,9 +70,25 @@ export default function PredictionDetail() {
   useLiveTick()
   const { id } = useParams()
   const { allPredictions, state, dispatch, showToast } = useApp()
+  const navigate = useNavigate()
   const [verify, setVerify] = useState<'idle' | 'ok' | 'mismatch' | 'mock'>('idle')
-  const [chartOpen, setChartOpen] = useState(false)
+  const [levelsOpen, setLevelsOpen] = useState(false)
   const p = allPredictions.find((x) => x.id === id)
+  const levelsForChart = useMemo<ChartLevel[]>(() => {
+    if (!p) return []
+    const e0 = evaluate(p)
+    const subscribed0 = state.subscriptions.includes(p.authorId) || p.authorId === CURRENT_USER_ID
+    const locked0 = p.premium && e0.status === 'active' && !subscribed0
+    const ref: ChartLevel = { key: 'Ref', price: p.referencePrice, kind: 'ref' }
+    if (locked0) return [ref]
+    const touched = new Map(e0.levels.map((l) => [l.key, l.touched]))
+    return [
+      ...LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => ({ key: k.toUpperCase(), price: p.levels[k] as number, kind: (k.startsWith('r') ? 'res' : 'sup') as ChartLevel['kind'], touched: touched.get(k) })),
+      ref,
+      { key: 'Target', price: p.targetPrice, kind: 'target', touched: e0.targetHit },
+    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p?.id, state.subscriptions])
   if (!p) return <div><PageHeader title="Prediction" back="/" /><Empty title="Prediction not found" /></div>
   const m = getMarket(p.marketSymbol)
   const t = getTrader(p.authorId)
@@ -71,27 +97,7 @@ export default function PredictionDetail() {
   const locked = p.premium && e.status === 'active' && !subscribed
   const bullish = p.direction === 'BUY'
   const pctOf = (v: number) => (v - p.referencePrice) / p.referencePrice
-
-  const chartSeries = () => {
-    const start = Date.parse(p.publishedAt)
-    const end = Math.min(Date.now(), Date.parse(p.expiresAt))
-    const full = getSeries(p.marketSymbol)
-    const from = Math.max(0, lowerBound(full, start - (end - start) * 0.15 - HOUR))
-    let series = full.slice(from, lowerBound(full, end + 1))
-    if (e.status === 'active') series = [...series, { t: Date.now(), p: getLivePrice(p.marketSymbol) }]
-    if (series.length > 400) {
-      const k = Math.ceil(series.length / 400)
-      series = series.filter((_, i) => i % k === 0 || i === series.length - 1)
-    }
-    return series
-  }
-  const lines: ChartLine[] = locked
-    ? [{ value: p.referencePrice, label: 'Ref', color: '#6b7280', dashed: true }]
-    : [
-        { value: p.targetPrice, label: 'Target', color: bullish ? '#059669' : '#dc2626' },
-        { value: p.referencePrice, label: 'Ref', color: '#6b7280', dashed: true },
-        ...LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => ({ value: p.levels[k] as number, label: k.toUpperCase(), color: k.startsWith('r') ? '#34d399' : '#f87171', dashed: true })),
-      ]
+  const now = Date.now()
 
   const runVerify = async () => {
     if (p.authorId !== CURRENT_USER_ID) return setVerify('mock')
@@ -100,115 +106,119 @@ export default function PredictionDetail() {
   }
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title={m.name}
-        back
-        subtitle={<span className="flex items-center gap-2 pt-1"><DirectionPill direction={p.direction} /> <span className="text-base">{timeframeLabel(p.timeframe)} · {p.mode === 'pro' ? 'Pro' : 'Simple'}</span></span>}
-        right={<StatusBadge status={e.status} />}
-      />
+    <div className="space-y-3 pb-4">
+      {/* 1. Asset, direction, timeframe, status */}
+      <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-white/90 px-4 pb-2 pt-4 backdrop-blur">
+        <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-xl">‹</button>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-card text-base font-black">{m.icon || m.symbol[0]}</span>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-2xl font-bold">{m.name}</h1>
+          <div className="mt-0.5 flex items-center gap-2 text-base text-muted"><DirectionPill direction={p.direction} /> {timeframeLabel(p.timeframe)} · {p.mode === 'pro' ? 'Pro' : 'Simple'}</div>
+        </div>
+        <StatusBadge status={e.status} />
+      </header>
 
+      {/* 2. Trader and timestamp */}
       {t && (
-        <Link to={`/t/${t.handle}`} className="flex items-center gap-3">
-          <Avatar name={t.displayName} color={t.avatarColor} ai={t.kind === 'ai'} size={44} />
-          <div className="min-w-0 flex-1">
-            <div className="text-lg font-semibold">{t.displayName}</div>
-            <div className="text-sm text-muted">Published {formatDateTime(p.publishedAt)} · 🔒 locked</div>
-          </div>
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link to={`/t/${t.handle}`} className="flex min-w-0 flex-1 items-center gap-3">
+            <Avatar name={t.displayName} color={t.avatarColor} ai={t.kind === 'ai'} size={40} />
+            <div className="min-w-0">
+              <div className="truncate text-base font-semibold">{t.displayName}</div>
+              <div className="truncate text-sm text-muted">Published {formatDateTime(p.publishedAt)} · 🔒 Locked</div>
+            </div>
+          </Link>
+          <MockBadge />
+        </div>
       )}
 
-      <MockBadge />
-
-      {/* Current price */}
-      <Card className="p-2">
-        <div className="px-3 pb-2 pt-2 text-sm font-medium text-muted">{e.status === 'active' ? 'Current price' : 'Final price'}</div>
-        <div className="rounded-2xl bg-white px-3.5 py-5">
+      {/* 3. Current price */}
+      <div className="rounded-3xl bg-card p-2">
+        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">{e.status === 'active' ? 'Current price' : 'Final price'}</div>
+        <div className="rounded-2xl bg-white px-3.5 py-3">
           <BigPrice price={formatMarketPrice(m, e.currentPrice)} pct={pctOf(e.currentPrice)} />
         </div>
-      </Card>
+      </div>
 
-      {/* Price target */}
-      <Card className="p-2">
-        <div className="px-3 pb-2 pt-2 text-sm font-medium text-muted">Price target</div>
-        <div className="rounded-2xl bg-white px-3.5 py-5">
+      {/* 4. Target price */}
+      <div className={cx('rounded-3xl p-2', bullish ? 'bg-buy-soft' : 'bg-sell-soft')}>
+        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">Price target</div>
+        <div className="rounded-2xl bg-white px-3.5 py-3">
           {locked ? (
-            <div className="price-main select-none text-gray-300 blur-[8px]" aria-hidden>{formatMarketPrice(m, p.referencePrice * 1.1)}</div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="price-main select-none text-gray-300 blur-[8px]" aria-hidden>{formatMarketPrice(m, p.referencePrice * 1.1)}</span>
+              {t && <Link to={`/t/${t.handle}/subscribe`} className="shrink-0 text-base font-semibold text-buy">🔒 Subscribe</Link>}
+            </div>
           ) : (
             <BigPrice price={formatMarketPrice(m, p.targetPrice)} pct={pctOf(p.targetPrice)} tone={bullish ? 'buy' : 'sell'} />
           )}
         </div>
-      </Card>
+      </div>
+
+      {/* 5. Interactive chart */}
+      <PredictionChart
+        market={m}
+        series={getSeries(p.marketSymbol)}
+        livePrice={e.status === 'active' ? getLivePrice(p.marketSymbol) : null}
+        now={now}
+        publishedAt={Date.parse(p.publishedAt)}
+        expiresAt={Date.parse(p.expiresAt)}
+        direction={p.direction}
+        levels={levelsForChart}
+      />
+
+      {/* 6. Reference + time remaining */}
+      <div className="grid grid-cols-2 gap-3">
+        <Metric label="Reference price" value={formatMarketPrice(m, p.referencePrice)} />
+        <Metric label={e.status === 'active' ? 'Time remaining' : 'Expired on'} value={e.status === 'active' ? formatDuration(e.timeRemainingMs) : formatDate(p.expiresAt)} />
+      </div>
 
       {locked ? (
-        <Card className="p-6 text-center">
-          <div className="text-xl font-bold">🔒 Subscriber-only while active</div>
-          <p className="mt-2 text-base text-muted">Target, supports and resistances are revealed to subscribers in real time, and to everyone once the prediction resolves.</p>
-          {t && <Link to={`/t/${t.handle}/subscribe`} className="mt-5 block"><Button size="xl">Subscribe to {t.displayName}</Button></Link>}
+        <Card className="p-5 text-center">
+          <div className="text-lg font-bold">🔒 Subscriber-only while active</div>
+          <p className="mt-1 text-base text-muted">Target, supports, resistances and progress are revealed to subscribers in real time, and to everyone once the prediction resolves.</p>
+          {t && <Link to={`/t/${t.handle}/subscribe`} className="mt-4 block"><Button size="xl">Subscribe to {t.displayName}</Button></Link>}
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Card className="p-3">
-              <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">Reference price</div>
-              <Field><div className="price-secondary">{formatMarketPrice(m, p.referencePrice)}</div></Field>
-            </Card>
-            <Card className="p-3">
-              <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">{e.status === 'active' ? 'Time remaining' : 'Expired'}</div>
-              <Field>
-                <div className="price-secondary">{e.status === 'active' ? formatDuration(e.timeRemainingMs) : '0 min'}</div>
-              </Field>
-            </Card>
-            <Card className="p-3">
-              <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">Target progress</div>
-              <Field>
-                <div className="price-secondary">{formatNumber(Math.round(e.progress * 100))} %</div>
-                <div className="mt-3"><ProgressBar value={e.progress} tone={bullish ? 'buy' : 'sell'} /></div>
-              </Field>
-            </Card>
-            <Card className="p-3">
-              <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">Best progress</div>
-              <Field>
-                <div className="price-secondary">{formatNumber(Math.round(e.maxProgress * 100))} %</div>
-                <div className="mt-3"><ProgressBar value={e.maxProgress} tone={bullish ? 'buy' : 'sell'} /></div>
-              </Field>
-            </Card>
+          {/* 7. Progress */}
+          <div className="grid grid-cols-2 gap-3">
+            <Metric label="Target progress" value={`${formatNumber(Math.round(e.progress * 100))} %`}>
+              <div className="mt-2.5"><ProgressBar value={e.progress} /></div>
+            </Metric>
+            <Metric label="Best progress" value={`${formatNumber(Math.round(e.maxProgress * 100))} %`}>
+              <div className="mt-2.5"><ProgressBar value={e.maxProgress} /></div>
+            </Metric>
           </div>
 
-          <PriceLadder p={p} e={e} m={m} />
+          <div className="grid grid-cols-2 gap-3">
+            <Outcome label="Target hit" value={e.targetHit ? 'Yes' : e.status === 'active' ? 'Not yet' : 'No'} good={e.targetHit ? true : e.status === 'active' ? null : false} />
+            <Outcome label="Direction at expiry" value={e.directionCorrect == null ? 'Pending' : e.directionCorrect ? 'Correct' : 'Wrong'} good={e.directionCorrect} />
+          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Outcome label="Target hit before expiry" value={e.targetHit ? 'Yes' : e.status === 'active' ? 'Not yet' : 'No'} detail={e.targetHit ? formatDateTime(e.targetHitAt!) : undefined} good={e.targetHit ? true : e.status === 'active' ? null : false} />
-            <Outcome label="Direction at expiry" value={e.directionCorrect == null ? 'Pending' : e.directionCorrect ? 'Correct' : 'Wrong'} detail={e.status === 'active' ? `Expires ${formatDateTime(p.expiresAt)}` : formatDateTime(p.expiresAt)} good={e.directionCorrect} />
+          {/* 8. Price levels (expandable) */}
+          <div className="rounded-3xl bg-card p-2">
+            <button type="button" aria-expanded={levelsOpen} onClick={() => setLevelsOpen((o) => !o)} className="flex min-h-[60px] w-full items-center justify-between rounded-2xl px-3 text-lg font-semibold">
+              Price levels
+              <span className={cx('text-2xl text-muted transition-transform', levelsOpen && 'rotate-180')} aria-hidden>⌄</span>
+            </button>
+            {levelsOpen && <div className="pt-1"><PriceLadder p={p} e={e} m={m} /></div>}
           </div>
         </>
       )}
 
-      {/* Collapsible chart, collapsed by default */}
-      <Card className="p-3">
-        <button type="button" aria-expanded={chartOpen} onClick={() => setChartOpen((o) => !o)} className="flex min-h-[64px] w-full items-center justify-between rounded-2xl bg-white px-5 text-lg font-semibold">
-          Price chart
-          <span className={cx('text-2xl text-muted transition-transform', chartOpen && 'rotate-180')} aria-hidden>⌄</span>
-        </button>
-        {chartOpen && (
-          <div className="mt-3 rounded-2xl bg-white p-4" data-testid="price-chart">
-            <PriceChart series={chartSeries()} lines={lines} color={bullish ? '#059669' : '#dc2626'} markers={[{ t: Date.parse(p.publishedAt), label: 'publish' }]} />
-          </div>
-        )}
-      </Card>
-
-      <Card className="p-3">
-        <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">Proof of publication</div>
-        <div className="rounded-2xl bg-white px-5 py-4">
+      <div className="rounded-3xl bg-card p-2">
+        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">Proof of publication</div>
+        <div className="rounded-2xl bg-white px-4 py-3">
           <p className="text-base">Locked on {formatDateTime(p.publishedAt)}. No retroactive change is possible.</p>
-          <div className="mt-3 break-all font-mono text-sm text-muted">SHA-256 {p.fingerprint}</div>
-          {verify === 'ok' && <p className="mt-3 text-base font-semibold text-buy">✓ Fingerprint matches the locked payload.</p>}
-          {verify === 'mismatch' && <p className="mt-3 text-base font-semibold text-sell">✗ Fingerprint mismatch.</p>}
-          {verify === 'mock' && <p className="mt-3 text-base text-muted">Seeded demo predictions carry a simulated fingerprint. Predictions you publish carry a real SHA-256.</p>}
+          <div className="mt-2 break-all font-mono text-sm text-muted">SHA-256 {p.fingerprint}</div>
+          {verify === 'ok' && <p className="mt-2 text-base font-semibold text-buy">✓ Fingerprint matches the locked payload.</p>}
+          {verify === 'mismatch' && <p className="mt-2 text-base font-semibold text-sell">✗ Fingerprint mismatch.</p>}
+          {verify === 'mock' && <p className="mt-2 text-base text-muted">Seeded demo predictions carry a simulated fingerprint. Predictions you publish carry a real SHA-256.</p>}
         </div>
-      </Card>
+      </div>
 
-      <div className="space-y-3 pb-4">
+      <div className="space-y-3 pt-1">
         <Button size="xl" onClick={runVerify}>Verify fingerprint</Button>
         <Button size="xl" variant="secondary" onClick={() => {
           dispatch({ type: 'report', report: { id: `r-${Date.now()}`, targetType: 'prediction', targetId: p.id, reason: 'Reported by a user from the prediction page', reporter: '@you', createdAt: new Date().toISOString(), status: 'open' } })
@@ -219,14 +229,11 @@ export default function PredictionDetail() {
   )
 }
 
-function Outcome({ label, value, detail, good }: { label: string; value: string; detail?: string; good: boolean | null }) {
+function Outcome({ label, value, good }: { label: string; value: string; good: boolean | null }) {
   return (
-    <Card className="p-3">
-      <div className="px-2 pb-2 pt-1 text-sm font-medium text-muted">{label}</div>
-      <div className="rounded-2xl bg-white px-5 py-4">
-        <div className={cx('price-secondary', good == null ? 'text-ink' : good ? 'text-buy' : 'text-sell')}>{value}</div>
-        {detail && <div className="mt-1 text-sm text-muted">{detail}</div>}
-      </div>
-    </Card>
+    <div className="min-w-0 rounded-3xl bg-card px-4 py-3.5">
+      <div className="truncate text-sm font-medium text-muted">{label}</div>
+      <div className={cx('mt-1 text-[clamp(20px,5.8vw,26px)] font-bold', good == null ? 'text-ink' : good ? 'text-buy' : 'text-sell')}>{value}</div>
+    </div>
   )
 }

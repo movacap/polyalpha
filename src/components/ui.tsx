@@ -128,15 +128,12 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   )
 }
 
-export function ProgressBar({ value, tone = 'buy' }: { value: number; tone?: 'buy' | 'sell' }) {
+/** Green while the market moves toward the target (BUY or SELL alike), red when it moves against it. */
+export function ProgressBar({ value }: { value: number; tone?: 'buy' | 'sell' }) {
   const v = Math.max(-1, Math.min(1, value))
   return (
-    <div className="relative h-3 w-full overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
-      {v >= 0 ? (
-        <div className={cx('h-full rounded-full', tone === 'buy' ? 'bg-buy' : 'bg-sell')} style={{ width: `${v * 100}%` }} />
-      ) : (
-        <div className="h-full rounded-full bg-gray-400" style={{ width: `${-v * 100}%` }} />
-      )}
+    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-gray-200" role="progressbar" aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
+      <div className={cx('h-full rounded-full', v >= 0 ? 'bg-buy' : 'bg-sell')} style={{ width: `${Math.abs(v) * 100}%` }} />
     </div>
   )
 }

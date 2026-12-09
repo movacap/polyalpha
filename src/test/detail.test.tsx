@@ -10,19 +10,23 @@ const norm = (s: string | null | undefined) => (s ?? '').replace(/[  \s$]/g, 
 describe('Prediction detail (design system)', () => {
   const pro = getSeedPredictions().find((p) => p.mode === 'pro' && !p.premium && evaluate(p).resolved && Object.values(p.levels).filter((v) => v != null).length >= 3)!
 
-  it('shows current price and price target as separate cards, chart collapsed by default', async () => {
-    const user = userEvent.setup()
+  it('follows the information hierarchy with the chart visible by default', () => {
     renderApp(`/p/${pro.id}`)
-    expect(screen.getByText(/^(Current|Final) price$/)).toBeInTheDocument()
-    expect(screen.getByText('Price target')).toBeInTheDocument()
-    for (const l of ['Reference price', 'Target progress', 'Best progress']) expect(screen.getByText(l)).toBeInTheDocument()
-    expect(screen.queryByTestId('price-chart')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Price chart/ }))
-    expect(screen.getByTestId('price-chart')).toBeInTheDocument()
+    const order = [/^(Current|Final) price$/, /^Price target$/, /^Reference price$/, /^Target progress$/, /^Price levels/].map((r) => screen.getAllByText(r)[0])
+    const chart = screen.getByTestId('prediction-chart')
+    expect(order[1].compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chart.compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const id of ['1H', '4H', '1D', '1W', '1M']) expect(screen.getByRole('radio', { name: id })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Line chart' })).toBeInTheDocument()
   })
 
-  it('lists levels, reference and target in descending price order', () => {
+  it('lists levels, reference and target in descending price order (expandable)', async () => {
+    const user = userEvent.setup()
     renderApp(`/p/${pro.id}`)
+    expect(screen.queryByTestId('price-ladder')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Price levels/ }))
     const rows = screen.getAllByTestId(/^ladder-/)
     const keys = rows.map((r) => r.dataset.testid!.replace('ladder-', ''))
     expect(keys).toContain('target')
