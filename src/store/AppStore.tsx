@@ -1,0 +1,316 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { canonicalPayload, validatePrediction, type PredictionInput } from '../../supabase/functions/_shared/validation'
+import { SEED_FLAGS, SEED_REPORTS, type ManipulationFlag, type Report } from '../data/admin'
+import { MARKETS } from '../data/markets'
+import { getSeedPredictions } from '../data/predictions'
+import { getLivePrice, liveVersion, subscribeLive } from '../data/prices'
+import { CURRENT_USER_ID, TRADERS, getTrader } from '../data/traders'
+import { evaluate } from '../lib/evaluations'
+import { roundTo, setLocale } from '../lib/format'
+import { mulberry32 } from '../lib/rng'
+import { computeTraderStats, type TraderStats } from '../lib/stats'
+import type { Prediction, TimeframeId } from '../types'
+
+export interface AppNotification {
+  id: string
+  kind: 'new_prediction' | 'result' | 'level' | 'system'
+  title: string
+  body: string
+  at: string
+  read: boolean
+  predictionId?: string
+}
+
+export interface Settings {
+  locale: string
+  push: boolean
+  notifyNew: boolean
+  notifyResults: boolean
+  notifyLevels: boolean
+  monthlyPrice: number
+}
+
+export interface ApiKey {
+  id: string
+  name: string
+  prefix: string
+  createdAt: string
+  revoked: boolean
+}
+
+interface State {
+  userPredictions: Prediction[]
+  livePredictions: Prediction[]
+  subscriptions: string[]
+  notifications: AppNotification[]
+  settings: Settings
+  reports: Report[]
+  flags: ManipulationFlag[]
+  suspended: string[]
+  apiKeys: ApiKey[]
+  stripeConnected: boolean
+}
+
+type Action =
+  | { type: 'publish'; prediction: Prediction }
+  | { type: 'live_prediction'; prediction: Prediction; notification: AppNotification }
+  | { type: 'notify'; notification: AppNotification }
+  | { type: 'subscribe'; traderId: string }
+  | { type: 'unsubscribe'; traderId: string }
+  | { type: 'read_all' }
+  | { type: 'settings'; patch: Partial<Settings> }
+  | { type: 'report'; report: Report }
+  | { type: 'report_status'; id: string; status: Report['status'] }
+  | { type: 'flag_status'; id: string; status: ManipulationFlag['status'] }
+  | { type: 'suspend'; userId: string; suspended: boolean }
+  | { type: 'api_key'; key: ApiKey }
+  | { type: 'revoke_key'; id: string }
+  | { type: 'stripe_connect' }
+
+const STORAGE_KEY = 'polyalpha.state.v1'
+
+const initialState: State = {
+  userPredictions: [],
+  livePredictions: [],
+  subscriptions: ['t-quantum7', 't-lea', 't-kenji'],
+  notifications: [
+    { id: 'n0', kind: 'system', title: 'Welcome to PolyAlpha', body: 'Everything you see is simulated data while we connect live markets.', at: new Date().toISOString(), read: false },
+  ],
+  settings: { locale: 'fr-CA', push: false, notifyNew: true, notifyResults: true, notifyLevels: true, monthlyPrice: 19 },
+  reports: SEED_REPORTS,
+  flags: SEED_FLAGS,
+  suspended: [],
+  apiKeys: [{ id: 'k1', name: 'My research agent', prefix: 'pa_live_7Hq2', createdAt: '2026-10-02T10:00:00Z', revoked: false }],
+  stripeConnected: false,
+}
+
+function reducer(s: State, a: Action): State {
+  switch (a.type) {
+    case 'publish':
+      return { ...s, userPredictions: [a.prediction, ...s.userPredictions] }
+    case 'live_prediction':
+      return { ...s, livePredictions: [a.prediction, ...s.livePredictions].slice(0, 50), notifications: [a.notification, ...s.notifications].slice(0, 100) }
+    case 'notify':
+      return { ...s, notifications: [a.notification, ...s.notifications].slice(0, 100) }
+    case 'subscribe':
+      return s.subscriptions.includes(a.traderId) ? s : { ...s, subscriptions: [...s.subscriptions, a.traderId] }
+    case 'unsubscribe':
+      return { ...s, subscriptions: s.subscriptions.filter((x) => x !== a.traderId) }
+    case 'read_all':
+      return { ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }
+    case 'settings':
+      return { ...s, settings: { ...s.settings, ...a.patch } }
+    case 'report':
+      return { ...s, reports: [a.report, ...s.reports] }
+    case 'report_status':
+      return { ...s, reports: s.reports.map((r) => (r.id === a.id ? { ...r, status: a.status } : r)) }
+    case 'flag_status':
+      return { ...s, flags: s.flags.map((f) => (f.id === a.id ? { ...f, status: a.status } : f)) }
+    case 'suspend':
+      return { ...s, suspended: a.suspended ? [...s.suspended, a.userId] : s.suspended.filter((x) => x !== a.userId) }
+    case 'api_key':
+      return { ...s, apiKeys: [a.key, ...s.apiKeys] }
+    case 'revoke_key':
+      return { ...s, apiKeys: s.apiKeys.map((k) => (k.id === a.id ? { ...k, revoked: true } : k)) }
+    case 'stripe_connect':
+      return { ...s, stripeConnected: true }
+  }
+}
+
+function loadState(): State {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+    if (!raw) return initialState
+    const saved = JSON.parse(raw) as Partial<State>
+    return { ...initialState, ...saved, livePredictions: [], settings: { ...initialState.settings, ...saved.settings } }
+  } catch {
+    return initialState
+  }
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text)
+  const buf = await crypto.subtle.digest('SHA-256', data)
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export interface PublishDraft {
+  marketSymbol: string
+  direction: Prediction['direction']
+  mode: Prediction['mode']
+  referencePrice: number
+  targetPrice: number
+  levels: Prediction['levels']
+  expiresAt: string
+  timeframe: TimeframeId
+}
+
+interface Ctx {
+  state: State
+  dispatch: React.Dispatch<Action>
+  allPredictions: Prediction[]
+  publish: (draft: PublishDraft) => Promise<{ ok: true; prediction: Prediction } | { ok: false; errors: string[] }>
+  toast: { message: string; id: number } | null
+  showToast: (message: string) => void
+}
+
+const AppContext = createContext<Ctx | null>(null)
+
+export function AppProvider({ children, disableRealtime = false }: { children: ReactNode; disableRealtime?: boolean }) {
+  const [state, dispatch] = useReducer(reducer, undefined, loadState)
+  const [toast, setToast] = useReducer((_: Ctx['toast'], t: Ctx['toast']) => t, null)
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+
+  useEffect(() => {
+    setLocale(state.settings.locale)
+  }, [state.settings.locale])
+
+  useEffect(() => {
+    try {
+      const { livePredictions: _omit, ...persist } = state
+      void _omit
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persist))
+    } catch {
+      /* storage unavailable */
+    }
+  }, [state])
+
+  const showToast = useCallback((message: string) => {
+    const id = Date.now()
+    setToast({ message, id })
+    setTimeout(() => setToast(null), 3500)
+  }, [])
+
+  // Simulated realtime: subscribed traders publish new predictions (stands in for Supabase Realtime).
+  useEffect(() => {
+    if (disableRealtime || import.meta.env?.VITEST) return
+    const rand = mulberry32(Date.now() & 0xffff)
+    const id = setInterval(() => {
+      const subs = stateRef.current.subscriptions
+      if (!subs.length) return
+      const trader = getTrader(subs[Math.floor(rand() * subs.length)])
+      if (!trader) return
+      const markets = MARKETS.filter((m) => trader.specialties.includes(m.assetClass))
+      const m = markets[Math.floor(rand() * markets.length)]
+      const ref = roundTo(getLivePrice(m.symbol), m.decimals)
+      const dir = rand() < 0.5 ? 'BUY' : 'SELL'
+      const move = m.annualVol * Math.sqrt(7 / 365) * (0.6 + rand())
+      const now = Date.now()
+      const p: Prediction = {
+        id: `live-${now}`,
+        authorId: trader.id,
+        marketSymbol: m.symbol,
+        direction: dir,
+        mode: 'simple',
+        referencePrice: ref,
+        targetPrice: roundTo(dir === 'BUY' ? ref * (1 + move) : ref * (1 - move), m.decimals),
+        levels: {},
+        publishedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + 7 * 86400000).toISOString(),
+        timeframe: '7d',
+        fingerprint: (now * 2654435761).toString(16).padStart(64, '0').slice(0, 64),
+        premium: true,
+      }
+      const n: AppNotification = {
+        id: `n-${now}`,
+        kind: 'new_prediction',
+        title: `${trader.displayName} · ${dir} ${m.name}`,
+        body: `New 7-day prediction published`,
+        at: p.publishedAt,
+        read: false,
+        predictionId: p.id,
+      }
+      if (!stateRef.current.settings.notifyNew) return
+      dispatch({ type: 'live_prediction', prediction: p, notification: n })
+      showToast(`🔔 ${n.title}`)
+      if (stateRef.current.settings.push && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification(`PolyAlpha · ${n.title}`, { body: n.body })
+        } catch {
+          /* ignore */
+        }
+      }
+    }, 45000)
+    return () => clearInterval(id)
+  }, [disableRealtime, showToast])
+
+  const allPredictions = useMemo(
+    () => [...state.userPredictions, ...state.livePredictions, ...getSeedPredictions()],
+    [state.userPredictions, state.livePredictions],
+  )
+
+  const publish = useCallback<Ctx['publish']>(async (draft) => {
+    const now = new Date()
+    const input: PredictionInput = { ...draft }
+    const result = validatePrediction(input, now)
+    if (!result.ok) return { ok: false, errors: result.errors.map((e) => e.message) }
+    const publishedAt = now.toISOString()
+    const fingerprint = await sha256Hex(canonicalPayload({ ...input, authorId: CURRENT_USER_ID, publishedAt }))
+    const prediction: Prediction = Object.freeze({
+      ...draft,
+      levels: Object.freeze({ ...draft.levels }),
+      id: `me-${now.getTime()}`,
+      authorId: CURRENT_USER_ID,
+      publishedAt,
+      fingerprint,
+      premium: true,
+    }) as Prediction
+    dispatch({ type: 'publish', prediction })
+    return { ok: true, prediction }
+  }, [])
+
+  const value = useMemo(() => ({ state, dispatch, allPredictions, publish, toast, showToast }), [state, allPredictions, publish, toast, showToast])
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp must be used inside <AppProvider>')
+  return ctx
+}
+
+/** Re-renders the caller on every simulated live price tick. */
+export function useLiveTick() {
+  return useSyncExternalStore(subscribeLive, liveVersion, liveVersion)
+}
+
+export function useTraderPredictions(traderId: string) {
+  const { allPredictions } = useApp()
+  return useMemo(() => allPredictions.filter((p) => p.authorId === traderId), [allPredictions, traderId])
+}
+
+const statsCache = new Map<string, { len: number; stats: TraderStats }>()
+export function getStatsFor(traderId: string, preds: Prediction[]): TraderStats {
+  const hit = statsCache.get(traderId)
+  if (hit && hit.len === preds.length) return hit.stats
+  const stats = computeTraderStats(preds, (p) => evaluate(p))
+  statsCache.set(traderId, { len: preds.length, stats })
+  return stats
+}
+
+export function useTraderStats(traderId: string) {
+  const preds = useTraderPredictions(traderId)
+  return useMemo(() => getStatsFor(traderId, preds), [traderId, preds])
+}
+
+export interface LeaderboardRow {
+  traderId: string
+  rank: number
+  stats: TraderStats
+}
+
+export function useLeaderboard(): LeaderboardRow[] {
+  const { allPredictions } = useApp()
+  return useMemo(() => {
+    const ids = [...TRADERS.map((t) => t.id), CURRENT_USER_ID]
+    const rows = ids.map((id) => ({ traderId: id, stats: getStatsFor(id, allPredictions.filter((p) => p.authorId === id)) }))
+    rows.sort((a, b) => {
+      if (a.stats.breakdown.provisional !== b.stats.breakdown.provisional) return a.stats.breakdown.provisional ? 1 : -1
+      return b.stats.breakdown.score - a.stats.breakdown.score
+    })
+    return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+  }, [allPredictions])
+}

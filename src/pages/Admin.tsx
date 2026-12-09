@@ -1,0 +1,236 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Bars } from '../components/Charts'
+import { Avatar, Button, Card, Chip, DirectionPill, MockBadge, PageHeader, StatusBadge, Stat, cx } from '../components/ui'
+import { FLAG_LABELS, REVENUE_HISTORY, SEED_SUBSCRIBERS, type AdminUser } from '../data/admin'
+import { getMarket } from '../data/markets'
+import { CURRENT_USER, TRADERS, getTrader } from '../data/traders'
+import { evaluate } from '../lib/evaluations'
+import { formatCompact, formatDateTime, formatMarketPrice, formatNumber, formatPrice, timeAgo } from '../lib/format'
+import { REVENUE_SPLIT } from '../lib/stats'
+import { useApp, useLeaderboard } from '../store/AppStore'
+
+const TABS = ['Overview', 'Users', 'Subscriptions', 'Predictions', 'Scores', 'Revenue', 'Reports', 'Manipulation'] as const
+type Tab = (typeof TABS)[number]
+
+function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+  return (
+    <div className="overflow-x-auto rounded-3xl border border-line bg-white">
+      <table className="w-full min-w-[640px] text-left text-sm">
+        <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-muted">
+          <tr>{head.map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-line">{children}</tbody>
+      </table>
+    </div>
+  )
+}
+const Td = ({ children, className }: { children: React.ReactNode; className?: string }) => <td className={cx('px-4 py-3', className)}>{children}</td>
+
+export default function Admin() {
+  const [tab, setTab] = useState<Tab>('Overview')
+  const { state, dispatch, allPredictions, showToast } = useApp()
+  const board = useLeaderboard()
+  const [q, setQ] = useState('')
+
+  const users: AdminUser[] = useMemo(
+    () => [
+      ...[...TRADERS, CURRENT_USER].map((t) => ({ id: t.id, handle: t.handle, role: (t.kind === 'ai' ? 'ai_agent' : 'trader') as AdminUser['role'], country: t.country, joinedAt: t.joinedAt, status: 'active' as const })),
+      ...SEED_SUBSCRIBERS,
+    ].map((u) => ({ ...u, status: state.suspended.includes(u.id) ? 'suspended' : 'active' })),
+    [state.suspended],
+  )
+
+  const last = REVENUE_HISTORY[REVENUE_HISTORY.length - 1]
+  const totalSubs = TRADERS.reduce((a, t) => a + t.subscribers, 0)
+  const mrr = TRADERS.reduce((a, t) => a + t.subscribers * t.monthlyPrice, 0)
+  const now = Date.now()
+  const last24h = allPredictions.filter((p) => now - Date.parse(p.publishedAt) < 86400000).length
+  const openReports = state.reports.filter((r) => r.status === 'open').length
+  const openFlags = state.flags.filter((f) => f.status === 'open').length
+
+  return (
+    <div>
+      <PageHeader title="Admin" subtitle="Moderation, revenue and platform health" back="/profile" right={<MockBadge />} />
+      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
+        {TABS.map((t) => (
+          <Chip key={t} active={tab === t} onClick={() => setTab(t)}>
+            {t}
+            {t === 'Reports' && openReports > 0 && <span className="ml-1.5 rounded-full bg-sell px-1.5 text-[11px] text-white">{openReports}</span>}
+            {t === 'Manipulation' && openFlags > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-[11px] text-white">{openFlags}</span>}
+          </Chip>
+        ))}
+      </div>
+
+      {tab === 'Overview' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Users" value={formatNumber(users.length + 18240)} sub="+4,2 % this week" />
+            <Stat label="Active subscriptions" value={formatNumber(totalSubs)} />
+            <Stat label="Gross MRR" value={formatPrice(mrr, 0)} />
+            <Stat label="PolyAlpha revenue (20 %)" value={formatPrice(mrr * REVENUE_SPLIT.platform, 0)} />
+            <Stat label="Predictions (24 h)" value={formatNumber(last24h)} />
+            <Stat label="Total predictions" value={formatNumber(allPredictions.length)} />
+            <Stat label="Open reports" value={formatNumber(openReports)} />
+            <Stat label="Manipulation alerts" value={formatNumber(openFlags)} />
+          </div>
+          <Card className="p-5">
+            <div className="mb-3 font-semibold">Gross subscription revenue · 12 months</div>
+            <Bars data={REVENUE_HISTORY.map((r) => ({ label: r.month, value: r.gross }))} format={(v) => formatPrice(v, 0)} height={180} />
+          </Card>
+        </div>
+      )}
+
+      {tab === 'Users' && (
+        <>
+          <input aria-label="Search users" placeholder="Search by handle" value={q} onChange={(e) => setQ(e.target.value)} className="mb-3 h-12 w-full rounded-2xl border border-line bg-white px-4" />
+          <Table head={['User', 'Role', 'Country', 'Joined', 'Status', '']}>
+            {users.filter((u) => u.handle.includes(q.toLowerCase())).map((u) => (
+              <tr key={u.id}>
+                <Td><span className="font-semibold">@{u.handle}</span></Td>
+                <Td><span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold">{u.role}</span></Td>
+                <Td>{u.country}</Td>
+                <Td>{u.joinedAt}</Td>
+                <Td><span className={u.status === 'active' ? 'text-buy font-semibold' : 'text-sell font-semibold'}>{u.status}</span></Td>
+                <Td className="text-right">
+                  <Button size="sm" variant={u.status === 'active' ? 'danger' : 'secondary'} onClick={() => { dispatch({ type: 'suspend', userId: u.id, suspended: u.status === 'active' }); showToast(u.status === 'active' ? `@${u.handle} suspended` : `@${u.handle} reinstated`) }}>
+                    {u.status === 'active' ? 'Suspend' : 'Reinstate'}
+                  </Button>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
+
+      {tab === 'Subscriptions' && (
+        <Table head={['Trader', 'Price', 'Subscribers', 'Gross / month', 'Trader 80 %', 'PolyAlpha 20 %']}>
+          {[...TRADERS].sort((a, b) => b.subscribers * b.monthlyPrice - a.subscribers * a.monthlyPrice).map((t) => {
+            const gross = t.subscribers * t.monthlyPrice
+            return (
+              <tr key={t.id}>
+                <Td><Link to={`/t/${t.handle}`} className="font-semibold">{t.displayName}</Link></Td>
+                <Td className="num">{formatPrice(t.monthlyPrice, 0)}</Td>
+                <Td className="num">{formatNumber(t.subscribers)}</Td>
+                <Td className="num font-semibold">{formatPrice(gross, 0)}</Td>
+                <Td className="num">{formatPrice(gross * REVENUE_SPLIT.trader, 0)}</Td>
+                <Td className="num">{formatPrice(gross * REVENUE_SPLIT.platform, 0)}</Td>
+              </tr>
+            )
+          })}
+        </Table>
+      )}
+
+      {tab === 'Predictions' && (
+        <Table head={['Published', 'Author', 'Market', 'Direction', 'Target', 'Status']}>
+          {allPredictions.slice().sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 60).map((p) => {
+            const m = getMarket(p.marketSymbol)
+            return (
+              <tr key={p.id}>
+                <Td className="whitespace-nowrap text-muted">{formatDateTime(p.publishedAt)}</Td>
+                <Td>{getTrader(p.authorId)?.displayName}</Td>
+                <Td><Link to={`/p/${p.id}`} className="font-semibold">{m.name}</Link></Td>
+                <Td><DirectionPill direction={p.direction} /></Td>
+                <Td className="num">{formatMarketPrice(m, p.targetPrice)}</Td>
+                <Td><StatusBadge status={evaluate(p).status} /></Td>
+              </tr>
+            )
+          })}
+        </Table>
+      )}
+
+      {tab === 'Scores' && (
+        <Table head={['Rank', 'Trader', 'Score', 'Accuracy', 'Consistency', 'Difficulty', 'Scored', 'Trivial excl.', 'Duplicates']}>
+          {board.map((r) => {
+            const t = getTrader(r.traderId)!
+            const b = r.stats.breakdown
+            return (
+              <tr key={r.traderId}>
+                <Td className="num">{r.rank}</Td>
+                <Td><span className="flex items-center gap-2"><Avatar name={t.displayName} color={t.avatarColor} size={26} />{t.displayName}</span></Td>
+                <Td className="num font-bold">{formatNumber(b.score, 1)}{b.provisional && <span className="ml-1 text-xs font-normal text-amber-700">prov.</span>}</Td>
+                <Td className="num">{formatNumber(b.accuracy * 100, 1)} %</Td>
+                <Td className="num">{formatNumber(b.consistency * 100, 0)} %</Td>
+                <Td className="num">{formatNumber(b.difficulty * 100, 0)} %</Td>
+                <Td className="num">{b.scored}</Td>
+                <Td className={cx('num', b.trivialExcluded > 10 && 'font-bold text-sell')}>{b.trivialExcluded}</Td>
+                <Td className="num">{b.duplicatesDiscounted}</Td>
+              </tr>
+            )
+          })}
+        </Table>
+      )}
+
+      {tab === 'Revenue' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Gross (this month)" value={formatPrice(last.gross, 0)} />
+            <Stat label="Paid to traders (80 %)" value={formatPrice(last.gross * REVENUE_SPLIT.trader, 0)} />
+            <Stat label="PolyAlpha (20 %)" value={formatPrice(last.gross * REVENUE_SPLIT.platform, 0)} />
+            <Stat label="Subscriptions" value={formatCompact(last.subscriptions)} />
+          </div>
+          <Table head={['Month', 'Subscriptions', 'Gross', 'Traders 80 %', 'PolyAlpha 20 %']}>
+            {[...REVENUE_HISTORY].reverse().map((r) => (
+              <tr key={r.month}>
+                <Td>{r.month}</Td>
+                <Td className="num">{formatNumber(r.subscriptions)}</Td>
+                <Td className="num font-semibold">{formatPrice(r.gross, 0)}</Td>
+                <Td className="num">{formatPrice(r.gross * REVENUE_SPLIT.trader, 0)}</Td>
+                <Td className="num">{formatPrice(r.gross * REVENUE_SPLIT.platform, 0)}</Td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
+
+      {tab === 'Reports' && (
+        <div className="space-y-3">
+          {state.reports.map((r) => (
+            <Card key={r.id} className="flex flex-wrap items-center gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{r.reason}</div>
+                <div className="text-sm text-muted">
+                  {r.targetType} · <Link className="underline" to={r.targetType === 'trader' ? `/t/${getTrader(r.targetId)?.handle}` : `/p/${r.targetId}`}>{r.targetType === 'trader' ? getTrader(r.targetId)?.displayName : r.targetId}</Link> · by {r.reporter} · {timeAgo(r.createdAt)}
+                </div>
+              </div>
+              {r.status === 'open' ? (
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => dispatch({ type: 'report_status', id: r.id, status: 'resolved' })}>Take action</Button>
+                  <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'report_status', id: r.id, status: 'dismissed' })}>Dismiss</Button>
+                </div>
+              ) : (
+                <span className="text-sm font-semibold text-muted">{r.status}</span>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {tab === 'Manipulation' && (
+        <div className="space-y-3">
+          {state.flags.map((f) => {
+            const t = getTrader(f.traderId)
+            return (
+              <Card key={f.id} className="p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cx('rounded-full px-2 py-0.5 text-xs font-bold uppercase', f.severity === 'high' ? 'bg-sell-soft text-sell' : f.severity === 'medium' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600')}>{f.severity}</span>
+                  <span className="font-semibold">{FLAG_LABELS[f.kind]}</span>
+                  <span className="text-sm text-muted">· {t?.displayName} · {timeAgo(f.detectedAt)}</span>
+                </div>
+                <p className="mt-2 text-sm">{f.detail}</p>
+                {f.status === 'open' ? (
+                  <div className="mt-3 flex gap-2">
+                    <Button size="sm" variant="danger" onClick={() => dispatch({ type: 'flag_status', id: f.id, status: 'confirmed' })}>Confirm & penalize</Button>
+                    <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'flag_status', id: f.id, status: 'cleared' })}>Clear</Button>
+                  </div>
+                ) : (
+                  <div className="mt-2 text-sm font-semibold text-muted">{f.status}</div>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

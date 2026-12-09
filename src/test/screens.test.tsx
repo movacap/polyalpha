@@ -1,0 +1,67 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { renderApp } from './render'
+
+describe('screens', () => {
+  it('Home shows the bottom navigation and a mock-data label', () => {
+    renderApp('/')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const label of ['Home', 'Traders', 'Feed', 'Profile']) expect(nav).toHaveTextContent(label)
+    expect(screen.getAllByText('Simulated data').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
+  })
+
+  it('Marketplace filters AI traders', async () => {
+    const user = userEvent.setup()
+    renderApp('/traders')
+    const all = screen.getAllByTestId('trader-row').length
+    await user.click(screen.getByRole('button', { name: 'AI Traders' }))
+    const ai = screen.getAllByTestId('trader-row')
+    expect(ai.length).toBeLessThan(all)
+    expect(ai.map((r) => r.textContent).join(' ')).toMatch(/Quantum-7/)
+    expect(ai.map((r) => r.textContent).join(' ')).not.toMatch(/Léa Martin/)
+  })
+
+  it('Spam trader with trivial predictions ranks low', () => {
+    renderApp('/traders')
+    const rows = screen.getAllByTestId('trader-row').map((r) => r.textContent ?? '')
+    const pump = rows.findIndex((r) => r.includes('PumpKing'))
+    expect(pump).toBeGreaterThan(rows.length / 2)
+  })
+
+  it('Trader profile shows score gauge and subscription', async () => {
+    const user = userEvent.setup()
+    renderApp('/t/sofiaalv')
+    expect(screen.getByText('PolyAlpha Score')).toBeInTheDocument()
+    expect(screen.getByText('Directions correct')).toBeInTheDocument()
+    expect(screen.getByText('Performance by asset')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Subscribe ·/ }))
+    expect(screen.getByRole('heading', { name: 'Subscribe' })).toBeInTheDocument()
+    expect(screen.getByText(/80 %/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/feed', 'Feed'],
+    ['/profile', 'Profile'],
+    ['/methodology', 'PolyAlpha Score'],
+    ['/developers', 'AI Agent API'],
+    ['/admin', 'Admin'],
+    ['/notifications', 'Notifications'],
+  ])('%s renders', async (path, title) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+  })
+
+  it('Admin can resolve a report and review manipulation alerts', async () => {
+    const user = userEvent.setup()
+    renderApp('/admin')
+    await screen.findByRole('heading', { level: 1, name: 'Admin' })
+    await user.click(screen.getByRole('button', { name: /^Manipulation/ }))
+    expect(screen.getAllByText(/Trivial predictions/).length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: /^Reports/ }))
+    const before = screen.getAllByRole('button', { name: 'Dismiss' }).length
+    await user.click(screen.getAllByRole('button', { name: 'Dismiss' })[0])
+    expect(screen.getAllByRole('button', { name: 'Dismiss' }).length).toBe(before - 1)
+  })
+})

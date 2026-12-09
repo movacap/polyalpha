@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-buy: #059669;
+  --color-buy-soft: #ecfdf5;
+  --color-buy-strong: #047857;
+  --color-sell: #dc2626;
+  --color-sell-soft: #fef2f2;
+  --color-sell-strong: #b91c1c;
+  --color-ink: #0b1220;
+  --color-muted: #6b7280;
+  --color-line: #e8eaee;
+  --color-canvas: #f6f7f9;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* Range slider — large thumb, easy on touch. */
+input[type="range"].pa-range {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 44px; background: transparent; cursor: pointer;
+}
+input[type="range"].pa-range::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 999px;
+  background: linear-gradient(to right, var(--track-fill, #0b1220) 0%, var(--track-fill, #0b1220) var(--pct, 50%), #e5e7eb var(--pct, 50%), #e5e7eb 100%);
+}
+input[type="range"].pa-range::-moz-range-track { height: 8px; border-radius: 999px; background: #e5e7eb; }
+input[type="range"].pa-range::-moz-range-progress { height: 8px; border-radius: 999px; background: var(--track-fill, #0b1220); }
+input[type="range"].pa-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 28px; height: 28px; margin-top: -10px; border-radius: 999px;
+  background: #fff; border: 3px solid var(--track-fill, #0b1220);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+input[type="range"].pa-range::-moz-range-thumb {
+  width: 24px; height: 24px; border-radius: 999px; background: #fff;
+  border: 3px solid var(--track-fill, #0b1220); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+input[type="range"].pa-range:focus-visible { outline: none; }
+input[type="range"].pa-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(5, 150, 105, 0.2); }
+
+.safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+
+@keyframes pa-pop { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+.pa-pop { animation: pa-pop .25s ease-out; }
+@keyframes pa-flash { 0% { background: rgba(5,150,105,.08) } 100% { background: transparent } }
