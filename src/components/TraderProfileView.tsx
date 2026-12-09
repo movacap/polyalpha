@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
-import { formatNumber, formatPrice } from '../lib/format'
-import { traderMonthlyRevenue } from '../lib/stats'
-import { useApp, useLeaderboard, useTraderPredictions, useTraderStats } from '../store/AppStore'
+import { formatDate, formatNumber } from '../lib/format'
+import { formatUsd, isPremium } from '../lib/monetization'
+import { offerOf, useApp, useLeaderboard, useTraderPredictions, useTraderStats } from '../store/AppStore'
 import { Bars, RateBar } from './Charts'
 import { PredictionCard } from './PredictionCard'
 import { ScoreGauge } from './ScoreGauge'
 import { AccuracyHistory, SupportResistanceCards, TechnicalPerformance } from './TechnicalPerformance'
-import { Avatar, Button, Card, Empty, Segmented, SectionTitle, Stat } from './ui'
+import { Avatar, Card, Empty, Segmented, SectionTitle, Stat } from './ui'
 
 export function TraderProfileView({ traderId, own = false }: { traderId: string; own?: boolean }) {
   const t = getTrader(traderId)!
@@ -20,7 +20,11 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
   const rank = board.find((r) => r.traderId === traderId)?.rank
   const [tab, setTab] = useState<'active' | 'resolved'>('active')
   const subscribed = state.subscriptions.includes(traderId)
-  const price = own ? state.settings.monthlyPrice : t.monthlyPrice
+  const following = state.follows.includes(traderId)
+  const offer = offerOf(t, state)
+  const premium = isPremium(offer)
+  const info = state.subscriptionInfo[traderId]
+  const [manage, setManage] = useState(false)
   const b = stats.breakdown
   const list = preds.filter((p) => (tab === 'active' ? evaluate(p).status === 'active' : evaluate(p).resolved)).slice(0, 30)
 
@@ -46,17 +50,38 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
           <Link to="/methodology" className="text-base font-semibold text-buy">How is this score calculated?</Link>
         </div>
         {!own && (
-          <div className="mt-5">
-            {subscribed ? (
-              <Button size="xl" variant="secondary" onClick={() => { dispatch({ type: 'unsubscribe', traderId }); showToast(`Unsubscribed from ${t.displayName}`) }}>Subscribed ✓ · Manage</Button>
+          <div className="mt-5 space-y-3" data-testid="profile-actions">
+            {following ? (
+              <button type="button" onClick={() => { dispatch({ type: 'unfollow', traderId }); showToast(`You unfollowed ${t.displayName}`) }} className="flex h-[62px] w-full items-center justify-center rounded-2xl bg-white text-lg font-semibold">Following ✓</button>
             ) : (
-              <Link to={`/t/${t.handle}/subscribe`}><Button size="xl">Subscribe · {formatPrice(price, 0)}/month</Button></Link>
+              <button type="button" onClick={() => { dispatch({ type: 'follow', traderId }); showToast(`You follow ${t.displayName} for free`) }} className="flex h-[62px] w-full items-center justify-center rounded-2xl bg-ink text-lg font-semibold text-white">Follow — Free</button>
             )}
+            {premium && (subscribed ? (
+              <button type="button" aria-expanded={manage} onClick={() => setManage(!manage)} className="flex h-[62px] w-full items-center justify-center rounded-2xl bg-buy-soft text-lg font-semibold text-buy">Subscribed ✓ · Manage</button>
+            ) : (
+              <Link to={`/t/${t.handle}/subscribe`} className="flex h-[62px] w-full items-center justify-center rounded-2xl bg-buy text-lg font-semibold text-white">Subscribe — {formatUsd(offer.monthlyPrice!)}/month</Link>
+            ))}
+            {premium && subscribed && manage && info && (
+              <div className="rounded-2xl bg-white p-4 text-base" data-testid="manage-subscription">
+                <div className="flex justify-between"><span className="text-muted">Price</span><span className="num font-semibold">{formatUsd(info.priceUsd)}/month</span></div>
+                <div className="mt-1 flex justify-between"><span className="text-muted">{info.cancelAtPeriodEnd ? 'Access ends' : 'Renews'}</span><span className="font-semibold">{formatDate(info.renewsAt)}</span></div>
+                {info.cancelAtPeriodEnd ? (
+                  <button type="button" onClick={() => { dispatch({ type: 'resume_subscription', traderId }); showToast('Subscription resumed') }} className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-card font-semibold">Resume subscription</button>
+                ) : (
+                  <button type="button" onClick={() => { dispatch({ type: 'cancel_subscription', traderId }); showToast(`Cancelled · premium access until ${formatDate(info.renewsAt)}`) }} className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-card font-semibold text-sell">Cancel subscription</button>
+                )}
+                <p className="mt-2 text-sm text-muted">Cancelling keeps premium access until the end of the paid period. You keep following {t.displayName} for free.</p>
+              </div>
+            )}
+            <div className="flex flex-wrap justify-center gap-x-4 text-[15px]">
+              <a href="#performance" className="flex min-h-11 items-center font-semibold text-buy">View verified performance</a>
+              {premium && <a href="#predictions" className="flex min-h-11 items-center font-semibold text-buy">Discover premium predictions</a>}
+            </div>
           </div>
         )}
       </Card>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div id="performance" className="mt-5 grid scroll-mt-20 grid-cols-2 gap-3">
         <PerfCard label="Directions correct" value={`${formatNumber(b.directionRate * 100, 1)} %`} />
         <PerfCard label="Targets hit" value={`${formatNumber(b.targetRate * 100, 1)} %`} />
         <SupportResistanceCards t={stats.technical} />
@@ -65,8 +90,8 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
       <div className="mt-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-3">
         <Stat label="Resolved predictions" value={formatNumber(b.resolved)} sub={`${formatNumber(stats.active)} active`} />
         <Stat label="World rank" value={rank ? `#${rank}` : '—'} sub={`of ${board.length}`} />
-        <Stat label="Subscribers" value={formatNumber(t.subscribers)} />
-        <Stat label="Monthly revenue" value={formatPrice(traderMonthlyRevenue(t.subscribers, price), 0)} sub="80 % share, after platform fee" />
+        <Stat label="Followers" value={formatNumber(offer.followers)} sub="Free" />
+        <Stat label="Premium subscribers" value={premium ? formatNumber(offer.subscribers) : '—'} sub={premium ? `${formatUsd(offer.monthlyPrice!)}/month` : 'Free trader'} />
       </div>
 
       <SectionTitle action={<Link to={`/compare?a=${t.handle}`} className="text-base font-semibold text-buy">Compare</Link>}>Technical performance</SectionTitle>
@@ -103,7 +128,7 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
         {stats.byHorizon.length ? stats.byHorizon.map((x) => <RateBar key={x.key} label={x.label} count={x.count} direction={x.directionRate} target={x.targetRate} />) : <div className="py-6 text-center text-sm text-muted">No resolved predictions yet</div>}
       </Card>
 
-      <SectionTitle>Predictions</SectionTitle>
+      <div id="predictions" className="scroll-mt-20"><SectionTitle>Predictions</SectionTitle></div>
       <Segmented label="Prediction status" value={tab} onChange={setTab} options={[{ id: 'active', label: `Active (${stats.active})` }, { id: 'resolved', label: `History (${b.resolved})` }]} />
       <div className="mt-4 space-y-4">
         {list.map((p) => <PredictionCard key={p.id} prediction={p} showAuthor={false} locked={!own && !subscribed && p.premium && tab === 'active'} />)}

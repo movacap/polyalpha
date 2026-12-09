@@ -7,6 +7,7 @@ import { getLivePrice, liveVersion, subscribeLive } from '../data/prices'
 import { CURRENT_USER_ID, TRADERS, getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
 import { roundTo, setLocale } from '../lib/format'
+import { DEFAULT_PRICING, type PlatformPricing } from '../lib/monetization'
 import { mulberry32 } from '../lib/rng'
 import { computeTraderStats, filterPredictions, type BoardFilter, type TraderStats } from '../lib/stats'
 import type { Prediction, TimeframeId } from '../types'
@@ -27,7 +28,17 @@ export interface Settings {
   notifyNew: boolean
   notifyResults: boolean
   notifyLevels: boolean
-  monthlyPrice: number
+  /** Your own premium offer: off by default, no price until you set one. */
+  premiumEnabled: boolean
+  monthlyPrice: number | null
+}
+
+export interface SubscriptionInfo {
+  priceUsd: number
+  since: string
+  renewsAt: string
+  /** Cancelled: access continues until renewsAt, then ends. Following is unaffected. */
+  cancelAtPeriodEnd: boolean
 }
 
 export interface ApiKey {
@@ -100,7 +111,12 @@ interface State {
   achievements: Record<string, { at: string; verificationId: string }>
   userPredictions: Prediction[]
   livePredictions: Prediction[]
+  /** Traders followed for free (unlimited). */
+  follows: string[]
+  /** Traders with an active paid subscription (premium access). */
   subscriptions: string[]
+  subscriptionInfo: Record<string, SubscriptionInfo>
+  pricing: PlatformPricing
   notifications: AppNotification[]
   settings: Settings
   reports: Report[]
@@ -114,8 +130,12 @@ type Action =
   | { type: 'publish'; prediction: Prediction }
   | { type: 'live_prediction'; prediction: Prediction; notification: AppNotification }
   | { type: 'notify'; notification: AppNotification }
-  | { type: 'subscribe'; traderId: string }
-  | { type: 'unsubscribe'; traderId: string }
+  | { type: 'follow'; traderId: string }
+  | { type: 'unfollow'; traderId: string }
+  | { type: 'subscribe'; traderId: string; priceUsd: number }
+  | { type: 'cancel_subscription'; traderId: string }
+  | { type: 'resume_subscription'; traderId: string }
+  | { type: 'pricing'; patch: Partial<PlatformPricing> }
   | { type: 'read_all' }
   | { type: 'settings'; patch: Partial<Settings> }
   | { type: 'report'; report: Report }
@@ -135,7 +155,8 @@ type Action =
   | { type: 'issue_card'; card: IssuedCard }
   | { type: 'achievement'; id: string; at: string; verificationId: string }
 
-const STORAGE_KEY = 'polyalpha.state.v1'
+/** v2: free follows separated from paid subscriptions. */
+export const STORAGE_KEY = 'polyalpha.state.v2'
 
 const initialState: State = {
   consensusPro: { active: false, since: null },
@@ -147,11 +168,14 @@ const initialState: State = {
   achievements: {},
   userPredictions: [],
   livePredictions: [],
-  subscriptions: ['t-quantum7', 't-lea', 't-kenji'],
+  follows: ['t-quantum7', 't-lea', 't-kenji', 't-daniel', 't-sigma'],
+  subscriptions: ['t-quantum7'],
+  subscriptionInfo: { 't-quantum7': { priceUsd: 39.99, since: '2026-11-02T10:00:00Z', renewsAt: '2027-01-02T10:00:00Z', cancelAtPeriodEnd: false } },
+  pricing: DEFAULT_PRICING,
   notifications: [
     { id: 'n0', kind: 'system', title: 'Welcome to PolAlpha', body: 'Everything you see is simulated data while we connect live markets.', at: new Date().toISOString(), read: false },
   ],
-  settings: { locale: 'fr-CA', push: false, notifyNew: true, notifyResults: true, notifyLevels: true, monthlyPrice: 19 },
+  settings: { locale: 'fr-CA', push: false, notifyNew: true, notifyResults: true, notifyLevels: true, premiumEnabled: false, monthlyPrice: null },
   reports: SEED_REPORTS,
   flags: SEED_FLAGS,
   suspended: [],
@@ -167,10 +191,34 @@ function reducer(s: State, a: Action): State {
       return { ...s, livePredictions: [a.prediction, ...s.livePredictions].slice(0, 50), notifications: [a.notification, ...s.notifications].slice(0, 100) }
     case 'notify':
       return { ...s, notifications: [a.notification, ...s.notifications].slice(0, 100) }
-    case 'subscribe':
-      return s.subscriptions.includes(a.traderId) ? s : { ...s, subscriptions: [...s.subscriptions, a.traderId] }
-    case 'unsubscribe':
-      return { ...s, subscriptions: s.subscriptions.filter((x) => x !== a.traderId) }
+    case 'follow':
+      return s.follows.includes(a.traderId) ? s : { ...s, follows: [...s.follows, a.traderId] }
+    case 'unfollow':
+      // Unfollowing never touches a paid subscription.
+      return { ...s, follows: s.follows.filter((x) => x !== a.traderId) }
+    case 'subscribe': {
+      const now = new Date()
+      const renews = new Date(now)
+      renews.setMonth(renews.getMonth() + 1)
+      return {
+        ...s,
+        subscriptions: s.subscriptions.includes(a.traderId) ? s.subscriptions : [...s.subscriptions, a.traderId],
+        // Subscribing also follows (free), so public activity shows in the Following feed.
+        follows: s.follows.includes(a.traderId) ? s.follows : [...s.follows, a.traderId],
+        subscriptionInfo: { ...s.subscriptionInfo, [a.traderId]: { priceUsd: a.priceUsd, since: now.toISOString(), renewsAt: renews.toISOString(), cancelAtPeriodEnd: false } },
+      }
+    }
+    case 'cancel_subscription': {
+      // Cancel at period end: premium access continues until renewsAt; following is unaffected.
+      const info = s.subscriptionInfo[a.traderId]
+      return info ? { ...s, subscriptionInfo: { ...s.subscriptionInfo, [a.traderId]: { ...info, cancelAtPeriodEnd: true } } } : s
+    }
+    case 'resume_subscription': {
+      const info = s.subscriptionInfo[a.traderId]
+      return info ? { ...s, subscriptionInfo: { ...s.subscriptionInfo, [a.traderId]: { ...info, cancelAtPeriodEnd: false } } } : s
+    }
+    case 'pricing':
+      return { ...s, pricing: { ...s.pricing, ...a.patch } }
     case 'read_all':
       return { ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }
     case 'settings':
@@ -215,7 +263,7 @@ function loadState(): State {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return initialState
     const saved = JSON.parse(raw) as Partial<State>
-    return { ...initialState, ...saved, livePredictions: [], settings: { ...initialState.settings, ...saved.settings }, consensusConfig: { ...initialState.consensusConfig, ...saved.consensusConfig } }
+    return { ...initialState, ...saved, livePredictions: [], settings: { ...initialState.settings, ...saved.settings }, pricing: { ...initialState.pricing, ...saved.pricing }, consensusConfig: { ...initialState.consensusConfig, ...saved.consensusConfig } }
   } catch {
     return initialState
   }
@@ -237,6 +285,8 @@ export interface PublishDraft {
   targetLevel: Prediction['targetLevel']
   expiresAt: string
   timeframe: TimeframeId
+  /** Visibility: public by default. Premium requires your premium subscription to be enabled. */
+  premium?: boolean
 }
 
 interface Ctx {
@@ -283,7 +333,7 @@ export function AppProvider({ children, disableRealtime = false }: { children: R
     if (disableRealtime || import.meta.env?.VITEST) return
     const rand = mulberry32(Date.now() & 0xffff)
     const id = setInterval(() => {
-      const subs = stateRef.current.subscriptions
+      const subs = stateRef.current.follows
       if (!subs.length) return
       const trader = getTrader(subs[Math.floor(rand() * subs.length)])
       if (!trader) return
@@ -306,13 +356,15 @@ export function AppProvider({ children, disableRealtime = false }: { children: R
         expiresAt: new Date(now + 7 * 86400000).toISOString(),
         timeframe: '7d',
         fingerprint: (now * 2654435761).toString(16).padStart(64, '0').slice(0, 64),
-        premium: true,
+        premium: trader.premiumEnabled && rand() < 0.5,
       }
+      // Free followers are notified of public predictions; premium details only reach subscribers.
+      const canSee = !p.premium || stateRef.current.subscriptions.includes(trader.id)
       const n: AppNotification = {
         id: `n-${now}`,
         kind: 'new_prediction',
-        title: `${trader.displayName} · ${dir} ${m.name}`,
-        body: `New 7-day prediction published`,
+        title: canSee ? `${trader.displayName} · ${dir} ${m.name}` : `${trader.displayName} · 🔒 premium prediction on ${m.name}`,
+        body: canSee ? `New 7-day prediction published` : 'Subscribe to see the direction and target',
         at: p.publishedAt,
         read: false,
         predictionId: p.id,
@@ -354,7 +406,8 @@ export function AppProvider({ children, disableRealtime = false }: { children: R
       authorId: CURRENT_USER_ID,
       publishedAt,
       fingerprint,
-      premium: true,
+      // Public by default; premium only when your premium subscription is enabled.
+      premium: !!draft.premium && stateRef.current.settings.premiumEnabled,
     }) as Prediction
     dispatch({ type: 'publish', prediction })
     return { ok: true, prediction }
@@ -457,4 +510,10 @@ export function useLeaderboard(metric: RankMetric = 'score', filter: BoardFilter
     })
     return rows.map((r, i) => ({ ...r, rank: i + 1 }))
   }, [allPredictions, metric, fkey])
+}
+
+/** A trader's current offer and audience; your own comes from your settings. */
+export function offerOf(trader: { id: string; premiumEnabled: boolean; monthlyPrice: number | null; followers: number; subscribers: number }, s: Pick<State, 'settings'>) {
+  if (trader.id !== CURRENT_USER_ID) return { premiumEnabled: trader.premiumEnabled, monthlyPrice: trader.monthlyPrice, followers: trader.followers, subscribers: trader.subscribers }
+  return { premiumEnabled: s.settings.premiumEnabled && s.settings.monthlyPrice != null, monthlyPrice: s.settings.monthlyPrice, followers: trader.followers, subscribers: s.settings.premiumEnabled ? trader.subscribers : 0 }
 }

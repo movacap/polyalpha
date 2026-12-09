@@ -73,7 +73,8 @@ export function PredictionChart({
   now: number
   publishedAt: number
   expiresAt: number
-  direction: 'BUY' | 'SELL'
+  /** null for a locked premium prediction: drawn in neutral colors so the direction is not revealed. */
+  direction: 'BUY' | 'SELL' | null
   levels: ChartLevel[]
 }) {
   const bullish = direction === 'BUY'
@@ -151,9 +152,9 @@ export function PredictionChart({
     seriesRef.current =
       mode === 'candles'
         ? chart.addSeries(CandlestickSeries, { ...common, upColor: GREEN, downColor: RED, borderUpColor: GREEN, borderDownColor: RED, wickUpColor: GREEN, wickDownColor: RED })
-        : chart.addSeries(LineSeries, { ...common, color: bullish ? GREEN : RED, lineWidth: 2 })
+        : chart.addSeries(LineSeries, { ...common, color: direction == null ? '#111827' : bullish ? GREEN : RED, lineWidth: 2 })
     linesRef.current = []
-  }, [mode, interval, market.decimals, bullish])
+  }, [mode, interval, market.decimals, bullish, direction])
 
   // Data: candles up to now, then empty (whitespace) slots up to the expiry — never invented future prices.
   useEffect(() => {

@@ -16,7 +16,7 @@ export function PredictionCard({ prediction: p, locked = false, showAuthor = tru
   const targetPct = (p.targetPrice - p.referencePrice) / p.referencePrice
   return (
     <Card className="p-3 pa-pop">
-      <Link to={`/p/${p.id}`} className="block" aria-label={`${p.direction} ${m.name} prediction`}>
+      <Link to={`/p/${p.id}`} className="block" aria-label={locked ? `Premium ${m.name} prediction` : `${p.direction} ${m.name} prediction`}>
         {showAuthor && t && (
           <div className="flex items-center gap-3 px-2 pb-3 pt-1">
             <Avatar name={t.displayName} color={t.avatarColor} size={40} ai={t.kind === 'ai'} />
@@ -31,18 +31,29 @@ export function PredictionCard({ prediction: p, locked = false, showAuthor = tru
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xl font-bold">{m.name}</span>
-              <DirectionPill direction={p.direction} />
+              {locked ? <span className="rounded-full bg-card px-3 py-1 text-sm font-bold text-muted">Premium</span> : <DirectionPill direction={p.direction} />}
               {p.mode === 'pro' && <span className="rounded-full bg-card px-2.5 py-1 text-sm font-bold text-gray-600">PRO</span>}
             </div>
-            <span className="rounded-lg bg-card px-2.5 py-1 text-sm font-bold text-gray-600">{timeframeLabel(p.timeframe)}</span>
+            <span className="flex items-center gap-1.5">
+              {p.premium && <span title="Premium prediction" aria-label="Premium prediction" className="text-sm">🔒</span>}
+              <span className="rounded-lg bg-card px-2.5 py-1 text-sm font-bold text-gray-600">{timeframeLabel(p.timeframe)}</span>
+            </span>
           </div>
-          <div className={cx('mt-4', locked && 'select-none blur-[8px]')} aria-hidden={locked}>
-            <div className="text-sm text-muted">Price target</div>
-            <div className="mt-1 flex items-baseline justify-between gap-3">
-              <span className={cx('price-secondary', targetPct >= 0 ? 'text-buy' : 'text-sell')}>{formatMarketPrice(m, p.targetPrice)}</span>
-              <Pct value={targetPct} className="text-base" />
+          {locked ? (
+            // Locked: the direction and target are not rendered at all (not merely blurred).
+            <div className="mt-4">
+              <div className="text-sm text-muted">Price target</div>
+              <div className="mt-1 price-secondary text-gray-300" aria-label="Hidden for non-subscribers">🔒 ••••••</div>
             </div>
-          </div>
+          ) : (
+            <div className="mt-4">
+              <div className="text-sm text-muted">Price target</div>
+              <div className="mt-1 flex items-baseline justify-between gap-3">
+                <span className={cx('price-secondary', targetPct >= 0 ? 'text-buy' : 'text-sell')}>{formatMarketPrice(m, p.targetPrice)}</span>
+                <Pct value={targetPct} className="text-base" />
+              </div>
+            </div>
+          )}
           <div className="mt-3 flex items-baseline justify-between gap-3">
             <span className="text-sm text-muted">{e.status === 'active' ? 'Current price' : 'Final price'}</span>
             <span className="num text-xl font-bold">{formatMarketPrice(m, e.currentPrice)}</span>

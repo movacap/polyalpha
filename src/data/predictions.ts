@@ -93,7 +93,8 @@ function generateFor(t: TraderProfileSeed): Prediction[] {
       expiresAt: new Date(expiresAt).toISOString(),
       timeframe: tf,
       fingerprint: pseudoFingerprint(`${t.id}-${i}`),
-      premium: rand() < 0.7,
+      // Same random draw as before (keeps the seeded history stable); only premium traders publish premium predictions.
+      premium: (rand() < 0.7) && t.premiumEnabled,
     })
   }
   return out.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))

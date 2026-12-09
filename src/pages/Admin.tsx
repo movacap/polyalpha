@@ -7,7 +7,7 @@ import { getMarket } from '../data/markets'
 import { CURRENT_USER, TRADERS, getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
 import { formatCompact, formatDateTime, formatMarketPrice, formatNumber, formatPrice, timeAgo } from '../lib/format'
-import { REVENUE_SPLIT } from '../lib/stats'
+import { earnings, formatUsd } from '../lib/monetization'
 import { useApp, useLeaderboard } from '../store/AppStore'
 
 const TABS = ['Overview', 'Users', 'Subscriptions', 'Predictions', 'Scores', 'Revenue', 'Reports', 'Manipulation'] as const
@@ -42,8 +42,11 @@ export default function Admin() {
   )
 
   const last = REVENUE_HISTORY[REVENUE_HISTORY.length - 1]
-  const totalSubs = TRADERS.reduce((a, t) => a + t.subscribers, 0)
-  const mrr = TRADERS.reduce((a, t) => a + t.subscribers * t.monthlyPrice, 0)
+  const pricing = state.pricing
+  const premiumTraders = TRADERS.filter((t) => t.premiumEnabled && t.monthlyPrice != null)
+  const totalSubs = premiumTraders.reduce((a, t) => a + t.subscribers, 0)
+  const totalFollowers = TRADERS.reduce((a, t) => a + t.followers, 0)
+  const mrr = premiumTraders.reduce((a, t) => a + t.subscribers * (t.monthlyPrice ?? 0), 0)
   const now = Date.now()
   const last24h = allPredictions.filter((p) => now - Date.parse(p.publishedAt) < 86400000).length
   const openReports = state.reports.filter((r) => r.status === 'open').length
@@ -67,8 +70,9 @@ export default function Admin() {
           <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
             <Stat label="Users" value={formatNumber(users.length + 18240)} sub="+4,2 % this week" />
             <Stat label="Active subscriptions" value={formatNumber(totalSubs)} />
-            <Stat label="Gross MRR" value={formatPrice(mrr, 0)} />
-            <Stat label="PolAlpha revenue (20 %)" value={formatPrice(mrr * REVENUE_SPLIT.platform, 0)} />
+            <Stat label="Gross MRR" value={formatUsd(mrr)} />
+            <Stat label={`PolAlpha revenue (${pricing.platformFeePct} %)`} value={formatUsd(mrr * pricing.platformFeePct / 100)} />
+            <Stat label="Free follows" value={formatNumber(totalFollowers)} sub={`${formatNumber(premiumTraders.length)} of ${formatNumber(TRADERS.length)} traders offer premium`} />
             <Stat label="Predictions (24 h)" value={formatNumber(last24h)} />
             <Stat label="Total predictions" value={formatNumber(allPredictions.length)} />
             <Stat label="Open reports" value={formatNumber(openReports)} />
@@ -104,21 +108,25 @@ export default function Admin() {
       )}
 
       {tab === 'Subscriptions' && (
-        <Table head={['Trader', 'Price', 'Subscribers', 'Gross / month', 'Trader 80 %', 'PolAlpha 20 %']}>
-          {[...TRADERS].sort((a, b) => b.subscribers * b.monthlyPrice - a.subscribers * a.monthlyPrice).map((t) => {
-            const gross = t.subscribers * t.monthlyPrice
-            return (
-              <tr key={t.id}>
-                <Td><Link to={`/t/${t.handle}`} className="font-semibold">{t.displayName}</Link></Td>
-                <Td className="num">{formatPrice(t.monthlyPrice, 0)}</Td>
-                <Td className="num">{formatNumber(t.subscribers)}</Td>
-                <Td className="num font-semibold">{formatPrice(gross, 0)}</Td>
-                <Td className="num">{formatPrice(gross * REVENUE_SPLIT.trader, 0)}</Td>
-                <Td className="num">{formatPrice(gross * REVENUE_SPLIT.platform, 0)}</Td>
-              </tr>
-            )
-          })}
-        </Table>
+        <div className="space-y-4">
+          <PricingSettings />
+          <Table head={['Trader', 'Offer', 'Followers', 'Subscribers', 'Gross / month', `Trader ${100 - pricing.platformFeePct} %`, `PolAlpha ${pricing.platformFeePct} %`]}>
+            {[...TRADERS].sort((a, b) => b.subscribers * (b.monthlyPrice ?? 0) - a.subscribers * (a.monthlyPrice ?? 0)).map((t) => {
+              const e = earnings(t.premiumEnabled ? t.subscribers : 0, t.premiumEnabled ? t.monthlyPrice : null, pricing)
+              return (
+                <tr key={t.id}>
+                  <Td><Link to={`/t/${t.handle}`} className="font-semibold">{t.displayName}</Link></Td>
+                  <Td className="num">{t.premiumEnabled && t.monthlyPrice != null ? `${formatUsd(t.monthlyPrice)}/mo` : 'Free'}</Td>
+                  <Td className="num">{formatNumber(t.followers)}</Td>
+                  <Td className="num">{t.premiumEnabled ? formatNumber(t.subscribers) : '—'}</Td>
+                  <Td className="num font-semibold">{formatUsd(e.gross)}</Td>
+                  <Td className="num">{formatUsd(e.net)}</Td>
+                  <Td className="num">{formatUsd(e.commission)}</Td>
+                </tr>
+              )
+            })}
+          </Table>
+        </div>
       )}
 
       {tab === 'Predictions' && (
@@ -165,8 +173,8 @@ export default function Admin() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
             <Stat label="Gross (this month)" value={formatPrice(last.gross, 0)} />
-            <Stat label="Paid to traders (80 %)" value={formatPrice(last.gross * REVENUE_SPLIT.trader, 0)} />
-            <Stat label="PolAlpha (20 %)" value={formatPrice(last.gross * REVENUE_SPLIT.platform, 0)} />
+            <Stat label={`Paid to traders (${100 - state.pricing.platformFeePct} %)`} value={formatPrice(last.gross * (1 - state.pricing.platformFeePct / 100), 0)} />
+            <Stat label={`PolAlpha (${state.pricing.platformFeePct} %)`} value={formatPrice(last.gross * state.pricing.platformFeePct / 100, 0)} />
             <Stat label="Subscriptions" value={formatCompact(last.subscriptions)} />
           </div>
           <Table head={['Month', 'Subscriptions', 'Gross', 'Traders 80 %', 'PolAlpha 20 %']}>
@@ -175,8 +183,8 @@ export default function Admin() {
                 <Td>{r.month}</Td>
                 <Td className="num">{formatNumber(r.subscriptions)}</Td>
                 <Td className="num font-semibold">{formatPrice(r.gross, 0)}</Td>
-                <Td className="num">{formatPrice(r.gross * REVENUE_SPLIT.trader, 0)}</Td>
-                <Td className="num">{formatPrice(r.gross * REVENUE_SPLIT.platform, 0)}</Td>
+                <Td className="num">{formatPrice(r.gross * (1 - state.pricing.platformFeePct / 100), 0)}</Td>
+                <Td className="num">{formatPrice(r.gross * state.pricing.platformFeePct / 100, 0)}</Td>
               </tr>
             ))}
           </Table>
@@ -232,5 +240,41 @@ export default function Admin() {
         </div>
       )}
     </div>
+  )
+}
+
+function PricingSettings() {
+  const { state, dispatch, showToast } = useApp()
+  const p = state.pricing
+  const [min, setMin] = useState(String(p.minPriceUsd))
+  const [rec, setRec] = useState(String(p.recommendedPriceUsd))
+  const [fee, setFee] = useState(String(p.platformFeePct))
+  const nMin = Number(min)
+  const nRec = Number(rec)
+  const nFee = Number(fee)
+  const error = !(nMin >= 1 && nMin <= 999) ? 'Minimum price must be between $1 and $999' : !(nRec >= nMin && nRec <= 999) ? 'Recommended price must be at least the minimum' : !(nFee >= 0 && nFee <= 50) ? 'Commission must be between 0 % and 50 %' : null
+  const field = (label: string, value: string, set: (v: string) => void, suffix: string) => (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-sm font-medium text-muted">{label}</span>
+      <span className="flex items-center gap-2 rounded-2xl bg-white px-4">
+        <input aria-label={label} inputMode="decimal" value={value} onChange={(e) => set(e.target.value.replace(',', '.'))} className="num h-12 min-w-0 flex-1 bg-transparent text-lg font-bold outline-none" />
+        <span className="text-muted">{suffix}</span>
+      </span>
+    </label>
+  )
+  return (
+    <Card className="p-4" >
+      <div className="px-1 pb-3 text-lg font-semibold">Premium subscription settings</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {field('Minimum price (USD / month)', min, setMin, '$')}
+        {field('Recommended price (USD / month)', rec, setRec, '$')}
+        {field('PolAlpha commission', fee, setFee, '%')}
+      </div>
+      {error && <p className="mt-2 px-1 text-sm font-semibold text-sell">{error}</p>}
+      <div className="mt-3 flex items-center justify-between gap-3 px-1">
+        <p className="text-sm text-muted">Following stays free. Changes apply to new prices; existing subscriptions keep their price until the trader changes it.</p>
+        <Button size="sm" disabled={!!error} onClick={() => { dispatch({ type: 'pricing', patch: { minPriceUsd: nMin, recommendedPriceUsd: nRec, platformFeePct: nFee } }); showToast('Premium settings saved') }}>Save</Button>
+      </div>
+    </Card>
   )
 }

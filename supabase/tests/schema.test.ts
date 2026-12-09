@@ -85,7 +85,7 @@ describe('database guarantees', () => {
     await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb`)).rejects.toThrow(/need a target level/)
     await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb, p_target_level => 'r1'`)).rejects.toThrow(/target_side|pro_target_is_a_level/)
     await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb, p_target_level => 's3'`)).rejects.toThrow(/not set/)
-    await expect(publish(ALICE, aliceProfile, `, '7d', 'simple', '{}'::jsonb, true, null, 'app', 's1'`)).rejects.toThrow(/only used in Pro/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'simple', '{}'::jsonb, false, null, 'app', 's1'`)).rejects.toThrow(/only used in Pro/)
   })
 
   it('preserves predictions published before the target-level rule', async () => {
@@ -100,7 +100,9 @@ describe('database guarantees', () => {
   })
 
   it('premium predictions are hidden from non-subscribers while active', async () => {
-    const id = (await publish(BOB, bobProfile)).rows[0].id
+    await as(null, 'service_role', `update profiles set stripe_account_id = 'acct_bob' where id = $1`, [bobProfile])
+    await as(BOB, 'authenticated', `update profiles set premium_enabled = true, monthly_price_cents = 1999 where id = $1`, [bobProfile])
+    const id = (await publish(BOB, bobProfile, `, '7d', 'simple', '{}'::jsonb, true`)).rows[0].id
     const anon = await as(null, 'anon', `select id from predictions where id = $1`, [id])
     expect(anon.rows).toHaveLength(0)
     const eve = await as(EVE, 'authenticated', `select id from predictions where id = $1`, [id])
@@ -131,7 +133,7 @@ describe('database guarantees', () => {
   })
 
   it('payouts enforce the 80 / 20 split', async () => {
-    await expect(as(null, 'service_role', `insert into payouts (trader_id, period, gross_cents, trader_cents, platform_cents) values ($1, '2026-12-01', 10000, 7000, 3000)`, [bobProfile])).rejects.toThrow(/split_80_20/)
+    await expect(as(null, 'service_role', `insert into payouts (trader_id, period, gross_cents, trader_cents, platform_cents) values ($1, '2026-12-01', 10000, 7000, 3000)`, [bobProfile])).rejects.toThrow(/payout_fee_split/)
     await as(null, 'service_role', `insert into payouts (trader_id, period, gross_cents, trader_cents, platform_cents) values ($1, '2026-12-01', 10000, 8000, 2000)`, [bobProfile])
   })
 
@@ -146,6 +148,65 @@ describe('database guarantees', () => {
   it('refuses to publish without a fresh market price', async () => {
     await db.exec(`insert into markets values ('ETH', 'Ethereum', 'crypto', 2, 0.7, 'usd', true); insert into market_prices values ('ETH', now() - interval '1 hour', 3000);`)
     await expect(as(ALICE, 'authenticated', `select publish_prediction($1, 'ETH', 'BUY', 3300, $2)`, [aliceProfile, inAWeek()])).rejects.toThrow(/No fresh market price/)
+  })
+})
+
+describe('free follow & premium subscriptions', () => {
+  it('a new trader is free with no price; pricing defaults are $9.99 min, $19.99 recommended, 20 %', async () => {
+    const p = (await as(null, 'anon', `select premium_enabled, monthly_price_cents from profiles where id = $1`, [aliceProfile])).rows[0]
+    expect(p).toEqual({ premium_enabled: false, monthly_price_cents: null })
+    const s = (await as(null, 'anon', `select min_price_cents, recommended_price_cents, platform_fee_bps from platform_settings`)).rows[0]
+    expect(s).toEqual({ min_price_cents: 999, recommended_price_cents: 1999, platform_fee_bps: 2000 })
+  })
+
+  it('anyone can follow for free, and unfollow; nobody can follow on behalf of someone else', async () => {
+    await as(ALICE, 'authenticated', `insert into follows (follower_id, trader_id) values ($1, $2)`, [aliceProfile, bobProfile])
+    await expect(as(EVE, 'authenticated', `insert into follows (follower_id, trader_id) values ($1, $2)`, [aliceProfile, bobProfile])).rejects.toThrow(/row-level security/)
+    const aud = (await as(null, 'anon', `select followers from trader_audience where trader_id = $1`, [bobProfile])).rows[0]
+    expect(aud.followers).toBe(1)
+    // Follower lists are private: anonymous visitors only see counts.
+    expect((await as(null, 'anon', `select * from follows`)).rows).toHaveLength(0)
+    await as(ALICE, 'authenticated', `delete from follows where follower_id = $1 and trader_id = $2`, [aliceProfile, bobProfile])
+    expect((await as(null, 'anon', `select followers from trader_audience where trader_id = $1`, [bobProfile])).rows[0].followers).toBe(0)
+  })
+
+  it('premium needs a price above the minimum and a Stripe account', async () => {
+    await expect(as(ALICE, 'authenticated', `update profiles set premium_enabled = true, monthly_price_cents = 1999 where id = $1`, [aliceProfile])).rejects.toThrow(/Stripe payout account/)
+    await as(null, 'service_role', `update profiles set stripe_account_id = 'acct_alice' where id = $1`, [aliceProfile])
+    await expect(as(ALICE, 'authenticated', `update profiles set premium_enabled = true, monthly_price_cents = 500 where id = $1`, [aliceProfile])).rejects.toThrow(/at least 999 cents/)
+    await expect(as(ALICE, 'authenticated', `update profiles set premium_enabled = true where id = $1`, [aliceProfile])).rejects.toThrow(/premium_needs_price|at least/)
+    await expect(as(ALICE, 'authenticated', `update profiles set stripe_account_id = 'acct_fake' where id = $1`, [aliceProfile])).rejects.toThrow(/protected profile fields/)
+  })
+
+  it('only premium traders publish premium predictions; public is the default', async () => {
+    const pub = (await publish(EVE, (await as(EVE, 'authenticated', `select id from profiles where handle = 'eve'`)).rows[0].id as string)).rows[0]
+    expect(pub.premium).toBe(false)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'simple', '{}'::jsonb, true`)).rejects.toThrow(/require premium subscriptions/)
+  })
+
+  it('locked previews expose no direction or target', async () => {
+    const cols = (await as(null, 'anon', `select * from prediction_previews where premium limit 1`)).fields.map((f) => f.name)
+    expect(cols).not.toContain('direction')
+    expect(cols).not.toContain('target_price')
+    expect(cols).not.toContain('r1')
+    expect((await as(null, 'anon', `select count(*)::int as n from prediction_previews where premium`)).rows[0].n).toBeGreaterThan(0)
+  })
+
+  it('only admins change pricing; turning premium off cancels renewals but keeps access', async () => {
+    await expect(as(BOB, 'authenticated', `update platform_settings set platform_fee_bps = 0 returning *`).then((r) => r.rows.length)).resolves.toBe(0)
+    const eveProfile = (await as(EVE, 'authenticated', `select id from profiles where handle = 'eve'`)).rows[0].id
+    await as(BOB, 'authenticated', `update profiles set premium_enabled = false where id = $1`, [bobProfile])
+    const sub = (await as(null, 'service_role', `select status, cancel_at_period_end from subscriptions where subscriber_id = $1 and trader_id = $2`, [eveProfile, bobProfile])).rows[0]
+    expect(sub).toEqual({ status: 'active', cancel_at_period_end: true })
+  })
+
+  it('payments must split exactly between commission and trader; webhook events are unique', async () => {
+    const subId = (await as(null, 'service_role', `select id from subscriptions limit 1`)).rows[0].id
+    await expect(as(null, 'service_role', `insert into subscription_payments (subscription_id, stripe_invoice_id, amount_cents, platform_fee_cents, trader_net_cents, status) values ($1, 'in_1', 1999, 400, 1500, 'paid')`, [subId])).rejects.toThrow(/payment_fee_split/)
+    await as(null, 'service_role', `insert into subscription_payments (subscription_id, stripe_invoice_id, amount_cents, platform_fee_cents, trader_net_cents, status) values ($1, 'in_1', 1999, 400, 1599, 'paid')`, [subId])
+    await as(null, 'service_role', `insert into stripe_events (id, type) values ('evt_1', 'invoice.paid')`)
+    await expect(as(null, 'service_role', `insert into stripe_events (id, type) values ('evt_1', 'invoice.paid')`)).rejects.toThrow(/duplicate key/)
+    expect((await as(ALICE, 'authenticated', `select * from subscription_payments`)).rows).toHaveLength(0)
   })
 })
 

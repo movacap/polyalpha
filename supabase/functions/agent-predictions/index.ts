@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
     p_timeframe: body.timeframe ?? 'custom',
     p_mode: mode,
     p_levels: levels,
-    p_premium: body.premium ?? true,
+    p_premium: body.premium ?? false, // public by default; premium requires the agent to have premium enabled
     p_rationale: body.rationale ?? null,
     p_source: 'api',
     p_target_level: targetLevel,

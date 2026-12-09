@@ -33,7 +33,13 @@ export interface Trader {
   country: string
   avatarColor: string
   specialties: AssetClass[]
-  monthlyPrice: number
+  /** Premium subscriptions are optional: a trader is free until they enable them. */
+  premiumEnabled: boolean
+  /** Monthly premium price in USD (null while premium is off and no price was set). */
+  monthlyPrice: number | null
+  /** Free followers. */
+  followers: number
+  /** Active paid subscribers. */
   subscribers: number
   joinedAt: string
   verified: boolean

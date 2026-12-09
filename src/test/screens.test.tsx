@@ -46,14 +46,15 @@ describe('screens', () => {
     expect(pump).toBeGreaterThan(rows.length / 2)
   })
 
-  it('Trader profile shows score gauge and subscription', async () => {
+  it('Trader profile shows score gauge, free follow and premium subscription', async () => {
     const user = userEvent.setup()
     renderApp('/t/sofiaalv')
     expect(screen.getByText('PolAlpha Score')).toBeInTheDocument()
     expect(screen.getByText('Directions correct')).toBeInTheDocument()
     expect(screen.getByText('Performance by asset')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Subscribe ·/ }))
-    expect(screen.getByRole('heading', { name: 'Subscribe' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Follow — Free' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Subscribe — $19.99/month' }))
+    expect(screen.getByRole('heading', { name: 'Premium subscription' })).toBeInTheDocument()
     expect(screen.getByText(/80 %/)).toBeInTheDocument()
   })
 

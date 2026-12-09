@@ -195,12 +195,12 @@ export default function PredictionDetail() {
       </div>
 
       {/* 4. Target price */}
-      <div className={cx('rounded-3xl p-2', bullish ? 'bg-buy-soft' : 'bg-sell-soft')}>
+      <div className={cx('rounded-3xl p-2', locked ? 'bg-card' : bullish ? 'bg-buy-soft' : 'bg-sell-soft')}>
         <div className="px-3 pb-1 pt-1 text-sm font-medium text-muted">Price target{p.targetLevel && !locked ? ` · ${p.targetLevel.toUpperCase()}` : ''}</div>
         <div className="rounded-2xl bg-white px-3.5 py-2.5">
           {locked ? (
             <div className="flex items-center justify-between gap-3">
-              <span className="price-main select-none text-gray-300 blur-[8px]" aria-hidden>{formatMarketPrice(m, p.referencePrice * 1.1)}</span>
+              <span className="price-main select-none text-gray-300" aria-label="Hidden for non-subscribers">🔒 ••••••</span>
               {t && <Link to={`/t/${t.handle}/subscribe`} className="shrink-0 text-base font-semibold text-buy">🔒 Subscribe</Link>}
             </div>
           ) : (
@@ -210,7 +210,7 @@ export default function PredictionDetail() {
       </div>
 
       {/* Direction and locked prediction timeframe */}
-      <HeaderCards p={p} />
+      <HeaderCards p={p} locked={locked} />
 
       {/* 5. Interactive chart */}
       <PredictionChart
@@ -220,7 +220,7 @@ export default function PredictionDetail() {
         now={now}
         publishedAt={Date.parse(p.publishedAt)}
         expiresAt={Date.parse(p.expiresAt)}
-        direction={p.direction}
+        direction={locked ? null : p.direction}
         levels={levelsForChart}
       />
 
@@ -295,22 +295,29 @@ function Outcome({ label, value, good }: { label: string; value: string; good: b
   )
 }
 
-function HeaderCards({ p }: { p: Prediction }) {
+function HeaderCards({ p, locked }: { p: Prediction; locked: boolean }) {
   const buy = p.direction === 'BUY'
   const tf = timeframeDisplay(p.timeframe, p.publishedAt, p.expiresAt)
   const card = 'flex h-[90px] min-w-0 flex-col justify-between rounded-3xl p-[14px]'
   const value = 'truncate text-[clamp(22px,7vw,28px)] font-bold leading-none'
   return (
     <div className="grid grid-cols-2 gap-3" data-testid="header-cards">
-      <div className={cx(card, buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')} data-testid="direction-card" aria-label={`Direction: ${p.direction}`}>
-        <div className="text-sm font-medium opacity-80">Direction</div>
-        <div className="flex items-center gap-1.5">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
-            {buy ? <path d="M7 17 17 7M8 7h9v9" /> : <path d="M7 7l10 10M17 8v9H8" />}
-          </svg>
-          <span className={value}>{p.direction}</span>
+      {locked ? (
+        <div className={cx(card, 'bg-card text-muted')} data-testid="direction-card" aria-label="Direction: premium">
+          <div className="text-sm font-medium">Direction</div>
+          <span className={value}>🔒 Premium</span>
         </div>
-      </div>
+      ) : (
+        <div className={cx(card, buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')} data-testid="direction-card" aria-label={`Direction: ${p.direction}`}>
+          <div className="text-sm font-medium opacity-80">Direction</div>
+          <div className="flex items-center gap-1.5">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              {buy ? <path d="M7 17 17 7M8 7h9v9" /> : <path d="M7 7l10 10M17 8v9H8" />}
+            </svg>
+            <span className={value}>{p.direction}</span>
+          </div>
+        </div>
+      )}
       <div className={cx(card, 'bg-card text-ink')} data-testid="timeframe-card">
         <div className="text-sm font-medium text-muted">Timeframe</div>
         <div className={value}>{tf.long}</div>

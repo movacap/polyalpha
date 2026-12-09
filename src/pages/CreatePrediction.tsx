@@ -31,7 +31,8 @@ export default function CreatePrediction() {
   useLiveTick()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { publish } = useApp()
+  const { publish, state } = useApp()
+  const canPremium = state.settings.premiumEnabled && state.settings.monthlyPrice != null
   const preset = params.get('market')
   const [step, setStep] = useState<StepId>(preset ? 'direction' : 'market')
   const [symbol, setSymbol] = useState<string | null>(preset && MARKETS.some((m) => m.symbol === preset) ? preset : null)
@@ -50,6 +51,7 @@ export default function CreatePrediction() {
   const [errors, setErrors] = useState<string[]>([])
   const [publishing, setPublishing] = useState(false)
   const [published, setPublished] = useState<Prediction | null>(null)
+  const [visibility, setVisibility] = useState<'public' | 'premium'>('public')
 
   const market = symbol ? getMarket(symbol) : null
   const amp = customAmp ?? amplitude
@@ -118,7 +120,7 @@ export default function CreatePrediction() {
     if (!market || !direction || !reference || !timeframe || !expiresAt) return
     setPublishing(true)
     setErrors([])
-    const res = await publish({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: effectiveTarget ?? NaN, levels: draftLevels, targetLevel: mode === 'pro' ? targetLevel : null, expiresAt, timeframe })
+    const res = await publish({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: effectiveTarget ?? NaN, levels: draftLevels, targetLevel: mode === 'pro' ? targetLevel : null, expiresAt, timeframe, premium: visibility === 'premium' && canPremium })
     setPublishing(false)
     if (res.ok) setPublished(res.prediction)
     else setErrors(res.errors)
@@ -305,6 +307,23 @@ export default function CreatePrediction() {
             <Row label="Timeframe" value={TIMEFRAMES.find((t) => t.id === timeframe)!.label} />
             <Row label="Expires" value={formatDateTime(expiresAt)} />
           </div></Card>
+          <fieldset className="rounded-3xl bg-card p-3" data-testid="visibility">
+            <legend className="px-2 pb-2 text-sm font-medium text-muted">Visibility</legend>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Visibility">
+              {(['public', 'premium'] as const).map((v) => {
+                const disabled = v === 'premium' && !canPremium
+                return (
+                  <button key={v} type="button" role="radio" aria-checked={visibility === v} disabled={disabled} onClick={() => setVisibility(v)}
+                    className={cx('min-h-[64px] rounded-2xl px-4 py-2 text-left', visibility === v ? 'bg-ink text-white' : 'bg-white', disabled && 'opacity-50')}>
+                    <span className="block text-base font-semibold">{v === 'public' ? 'Public' : '🔒 Premium'}</span>
+                    <span className={cx('block text-sm', visibility === v ? 'text-white/80' : 'text-muted')}>{v === 'public' ? 'Visible to everyone' : 'Paid subscribers only'}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {!canPremium && <p className="px-2 pt-2 text-sm text-muted">Premium predictions need premium subscriptions enabled. <Link to="/monetization" className="font-semibold text-buy">Set up monetization</Link></p>}
+            <p className="px-2 pt-2 text-sm text-muted">Public and premium predictions count the same in your verified statistics. Premium predictions become public once resolved.</p>
+          </fieldset>
           <div className="rounded-3xl bg-amber-50 p-5 text-base text-amber-800">
             🔒 Once published, this prediction is <b>locked and timestamped</b>. It cannot be edited or deleted, and it stays in your public history whatever the outcome.
           </div>
