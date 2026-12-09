@@ -23,3 +23,14 @@ export function horizonBucket(ms: number): string {
   if (ms <= 90 * 24 * H) return '90D'
   return '1Y'
 }
+
+/** Locked prediction horizon shown on the detail page, e.g. { short: '7D', long: '7 days' }. */
+export function timeframeDisplay(id: TimeframeId, publishedAt: string, expiresAt: string): { short: string; long: string } {
+  const preset = TIMEFRAMES.find((t) => t.id === id)
+  if (preset && preset.ms != null) return { short: preset.short, long: preset.label }
+  const ms = Math.max(0, Date.parse(expiresAt) - Date.parse(publishedAt))
+  const days = Math.round(ms / (24 * H))
+  if (ms >= 2 * 24 * H) return { short: `${days}D`, long: `${days} days` }
+  const hours = Math.max(1, Math.round(ms / H))
+  return { short: `${hours}H`, long: hours === 1 ? '1 hour' : `${hours} hours` }
+}

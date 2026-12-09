@@ -250,10 +250,11 @@ export function PredictionChart({
       data-testid="prediction-chart"
     >
       <div className={cx('flex flex-col rounded-2xl bg-white', full && 'flex-1')}>
-        <div className="flex items-center gap-2 px-3 pt-3">
-          <div className="flex gap-1 rounded-xl bg-card p-1" role="radiogroup" aria-label="Candle interval">
+        <div className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Chart interval · display only</div>
+        <div className="flex items-center gap-2 px-3 pt-1.5">
+          <div className="flex gap-1 rounded-xl bg-card p-1" role="radiogroup" aria-label="Chart interval">
             {INTERVALS.map((i) => (
-              <button key={i.id} type="button" role="radio" aria-checked={interval === i.id} onClick={() => setInterval_(i.id)} className={cx('h-9 min-w-10 rounded-lg px-2.5 text-sm font-bold', interval === i.id ? 'bg-buy text-white' : 'text-ink')}>
+              <button key={i.id} type="button" role="radio" aria-checked={interval === i.id} onClick={() => setInterval_(i.id)} className={cx('h-9 min-w-10 rounded-lg px-2.5 text-sm font-semibold', interval === i.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted')}>
                 {i.id}
               </button>
             ))}

@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LEVEL_KEYS, canonicalPayload } from '../../supabase/functions/_shared/validation'
 import { PredictionChart, type ChartLevel } from '../components/PredictionChart'
-import { Avatar, BigPrice, Button, Card, DirectionPill, Empty, MockBadge, PageHeader, Pct, ProgressBar, StatusBadge, cx } from '../components/ui'
+import { Avatar, BigPrice, Button, Card, Empty, MockBadge, PageHeader, Pct, ProgressBar, StatusBadge, cx } from '../components/ui'
 import { getMarket } from '../data/markets'
 import { getLivePrice, getSeries } from '../data/prices'
 import { CURRENT_USER_ID, getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
 import { formatDate, formatDateTime, formatDuration, formatMarketPrice, formatNumber } from '../lib/format'
-import { timeframeLabel } from '../lib/timeframes'
+import { timeframeDisplay } from '../lib/timeframes'
 import { sha256Hex, useApp, useLiveTick } from '../store/AppStore'
 import type { Market, Prediction } from '../types'
 import type { Evaluation } from '../lib/tracking'
@@ -127,7 +127,7 @@ export default function PredictionDetail() {
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-card text-base font-black">{m.icon || m.symbol[0]}</span>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold">{m.name}</h1>
-          <div className="mt-0.5 flex items-center gap-2 text-base text-muted"><DirectionPill direction={p.direction} /> {timeframeLabel(p.timeframe)} · {p.mode === 'pro' ? 'Pro' : 'Simple'}</div>
+          <div className="mt-0.5 truncate text-sm text-muted">{m.symbol} · {p.mode === 'pro' ? 'Pro' : 'Simple'} prediction</div>
         </div>
         <StatusBadge status={e.status} />
       </header>
@@ -145,6 +145,9 @@ export default function PredictionDetail() {
           <MockBadge />
         </div>
       )}
+
+      {/* Direction and locked prediction timeframe */}
+      <HeaderCards p={p} />
 
       {/* 3. Current price */}
       <div className="rounded-3xl bg-card p-2">
@@ -248,6 +251,34 @@ function Outcome({ label, value, good }: { label: string; value: string; good: b
     <div className="min-w-0 rounded-3xl bg-card px-4 py-3.5">
       <div className="truncate text-sm font-medium text-muted">{label}</div>
       <div className={cx('mt-1 text-[clamp(20px,5.8vw,26px)] font-bold', good == null ? 'text-ink' : good ? 'text-buy' : 'text-sell')}>{value}</div>
+    </div>
+  )
+}
+
+function HeaderCards({ p }: { p: Prediction }) {
+  const buy = p.direction === 'BUY'
+  const tf = timeframeDisplay(p.timeframe, p.publishedAt, p.expiresAt)
+  const card = 'flex min-h-[132px] min-w-0 flex-col justify-between rounded-3xl px-4 py-3.5'
+  return (
+    <div className="grid grid-cols-2 gap-3" data-testid="header-cards">
+      <div className={cx(card, buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')} data-testid="direction-card">
+        <div className="text-sm font-semibold uppercase tracking-wide opacity-80">Direction</div>
+        <div className="flex items-center gap-2">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+            {buy ? <path d="M7 17 17 7M8 7h9v9" /> : <path d="M7 7l10 10M17 8v9H8" />}
+          </svg>
+          <span className="text-[clamp(32px,10vw,40px)] font-bold leading-none">{p.direction}</span>
+        </div>
+        <div className="text-base font-semibold">{buy ? 'Bullish' : 'Bearish'}</div>
+      </div>
+      <div className={cx(card, 'bg-card text-ink')} data-testid="timeframe-card">
+        <div className="flex items-center justify-between gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
+          <span className="truncate">Timeframe</span>
+          <span aria-label="Locked" title="Locked at publication">🔒</span>
+        </div>
+        <div className="num text-[clamp(32px,10vw,40px)] font-bold leading-none">{tf.short}</div>
+        <div className="truncate text-base font-semibold text-muted">{tf.long}</div>
+      </div>
     </div>
   )
 }

@@ -37,6 +37,27 @@ describe('Prediction detail (design system)', () => {
     for (let i = 1; i < values.length; i++) expect(values[i - 1]).toBeGreaterThan(values[i])
   })
 
+  it('shows large direction and locked timeframe cards that the chart interval never changes', async () => {
+    const user = userEvent.setup()
+    renderApp(`/p/${pro.id}`)
+    const dir = screen.getByTestId('direction-card')
+    const tf = screen.getByTestId('timeframe-card')
+    expect(dir).toHaveTextContent(pro.direction)
+    expect(dir).toHaveTextContent(pro.direction === 'BUY' ? 'Bullish' : 'Bearish')
+    expect(dir.className).toContain(pro.direction === 'BUY' ? 'bg-buy-soft' : 'bg-sell-soft')
+    const before = tf.textContent
+    expect(before).toMatch(/Timeframe/)
+    // Cards come right after the header and before the prices.
+    const price = screen.getAllByText(/^(Current|Final) price$/)[0]
+    expect(tf.compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // No duplicate small direction pill in the header.
+    expect(screen.getByRole('heading', { level: 1 }).parentElement).not.toHaveTextContent(/\b(BUY|SELL)\b/)
+    for (const id of ['1H', '1W', '1M']) {
+      await user.click(screen.getByRole('radio', { name: id }))
+      expect(screen.getByTestId('timeframe-card').textContent).toBe(before)
+    }
+  })
+
   it('main action buttons are full width', () => {
     renderApp(`/p/${pro.id}`)
     expect(screen.getByRole('button', { name: 'Verify fingerprint' }).className).toMatch(/min-h-\[76px\].*w-full/)
