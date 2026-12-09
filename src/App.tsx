@@ -4,7 +4,7 @@ import { ScrollToTop } from './components/ScrollToTop'
 import { AppLayout } from './components/Layout'
 import { Empty, PageHeader } from './components/ui'
 import Feed from './pages/Feed'
-import Home from './pages/Home'
+import Markets from './pages/Markets'
 import Notifications from './pages/Notifications'
 import PredictionDetail from './pages/PredictionDetail'
 import Profile from './pages/Profile'
@@ -17,6 +17,10 @@ const Admin = lazy(() => import('./pages/Admin'))
 const Developers = lazy(() => import('./pages/Developers'))
 const Methodology = lazy(() => import('./pages/Methodology'))
 const Compare = lazy(() => import('./pages/Compare'))
+const ConsensusDetail = lazy(() => import('./pages/ConsensusDetail'))
+const ConsensusTrackRecord = lazy(() => import('./pages/ConsensusTrackRecord'))
+const ConsensusPro = lazy(() => import('./pages/ConsensusPro'))
+const Home = lazy(() => import('./pages/Home'))
 
 export default function App() {
   return (
@@ -25,7 +29,11 @@ export default function App() {
       <Routes>
         <Route path="/create" element={<CreatePrediction />} />
         <Route element={<AppLayout />}>
-          <Route index element={<Home />} />
+          <Route index element={<Markets />} />
+          <Route path="/markets/:symbol" element={<ConsensusDetail />} />
+          <Route path="/consensus/track-record" element={<ConsensusTrackRecord />} />
+          <Route path="/consensus-pro" element={<ConsensusPro />} />
+          <Route path="/predictions" element={<Home />} />
           <Route path="/traders" element={<Traders />} />
           <Route path="/t/:handle" element={<TraderProfile />} />
           <Route path="/t/:handle/subscribe" element={<Subscribe />} />

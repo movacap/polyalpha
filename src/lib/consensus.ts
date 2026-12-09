@@ -266,7 +266,7 @@ export function trackRecord(h: ConsensusHorizon, maxSamples = 24): TrackRecord {
   const byGroup = groups.map((g) => summarize(g, g, run(g, 'weighted').map((x) => x.o)))
   const weighted = run('all', 'weighted')
   const community = run('all', 'community')
-  const byMode = [summarize('weighted', 'Performance-weighted', weighted.map((x) => x.o)), summarize('community', 'Equal-weighted (community)', community.map((x) => x.o))]
+  const byMode = [summarize('weighted', 'Performance-weighted', weighted.map((x) => x.o)), summarize('community', 'Community (equal)', community.map((x) => x.o))]
   const byAsset = MARKETS.map((m) => summarize(m.symbol, m.name, weighted.filter((x) => x.asset === m.symbol).map((x) => x.o))).filter((r) => r.snapshots > 0)
   const strength = (s: ConsensusSnapshot) => Math.abs(s.bullishPct - 0.5) * 2
   const byStrength = [

@@ -7,22 +7,7 @@ import { Button, Card, MockBadge, SectionTitle } from '../components/ui'
 import { MARKETS } from '../data/markets'
 import { CURRENT_USER_ID, getTrader } from '../data/traders'
 import { useApp, useLeaderboard } from '../store/AppStore'
-
-export function Wordmark({ className = 'text-xl' }: { className?: string }) {
-  return (
-    <span className={`whitespace-nowrap font-extrabold tracking-tight ${className}`}>
-      <span className="text-ink">Pol</span><span className="text-buy">Alpha</span>
-    </span>
-  )
-}
-
-export function Logo() {
-  return (
-    <Link to="/" className="flex items-center" aria-label="PolAlpha home">
-      <Wordmark className="text-2xl" />
-    </Link>
-  )
-}
+import { Logo } from '../components/Brand'
 
 export default function Home() {
   const navigate = useNavigate()

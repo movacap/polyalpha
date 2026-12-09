@@ -38,7 +38,66 @@ export interface ApiKey {
   revoked: boolean
 }
 
+export type AlertKind = 'bullish_above' | 'bearish_above' | 'direction_change' | 'target_change' | 'top_traders_strong' | 'human_ai_divergence' | 'level_reached' | 'level_validated_broken'
+export interface ConsensusAlert {
+  id: string
+  asset: string
+  horizon: string
+  kind: AlertKind
+  /** Percentage threshold (sentiment, target change or divergence), when the kind uses one. */
+  threshold: number | null
+  channels: { inApp: boolean; email: boolean; push: boolean }
+  frequency: 'instant' | 'hourly' | 'daily'
+  active: boolean
+  createdAt: string
+  lastTriggeredAt?: string | null
+}
+
+export interface ShareEvent {
+  id: string
+  kind: 'profile' | 'consensus' | 'achievement' | 'badge' | 'signature' | 'card_download'
+  platform: string
+  /** Trader id or asset symbol. */
+  subject: string
+  at: string
+  /** Verification id of the card that was shared, if any. */
+  verificationId?: string
+}
+
+export interface ReferralVisit {
+  id: string
+  source: 'profile' | 'consensus' | 'achievement' | 'badge' | 'qr'
+  platform: string
+  subject: string
+  at: string
+  converted: null | 'registration' | 'trader_subscription' | 'consensus_pro'
+  revenue: number
+}
+
+export interface ConsensusConfig {
+  monthlyPriceUsd: number
+  /** Free visitors see the community (equal-weighted, all traders) consensus target on market cards. */
+  publicCommunityTarget: boolean
+  calculationEveryMin: number
+}
+
+export interface IssuedCard {
+  verificationId: string
+  kind: 'trader' | 'achievement' | 'consensus'
+  subject: string
+  createdAt: string
+  /** Frozen statistics printed on the card (official values only). */
+  payload: Record<string, string | number | null>
+}
+
 interface State {
+  consensusPro: { active: boolean; since: string | null }
+  consensusConfig: ConsensusConfig
+  consensusAlerts: ConsensusAlert[]
+  shareEvents: ShareEvent[]
+  referrals: ReferralVisit[]
+  issuedCards: IssuedCard[]
+  achievements: Record<string, { at: string; verificationId: string }>
   userPredictions: Prediction[]
   livePredictions: Prediction[]
   subscriptions: string[]
@@ -66,10 +125,26 @@ type Action =
   | { type: 'api_key'; key: ApiKey }
   | { type: 'revoke_key'; id: string }
   | { type: 'stripe_connect' }
+  | { type: 'consensus_pro'; active: boolean }
+  | { type: 'consensus_config'; patch: Partial<ConsensusConfig> }
+  | { type: 'alert_add'; alert: ConsensusAlert }
+  | { type: 'alert_update'; id: string; patch: Partial<ConsensusAlert> }
+  | { type: 'alert_remove'; id: string }
+  | { type: 'share'; event: ShareEvent }
+  | { type: 'referral'; visit: ReferralVisit }
+  | { type: 'issue_card'; card: IssuedCard }
+  | { type: 'achievement'; id: string; at: string; verificationId: string }
 
 const STORAGE_KEY = 'polyalpha.state.v1'
 
 const initialState: State = {
+  consensusPro: { active: false, since: null },
+  consensusConfig: { monthlyPriceUsd: 49, publicCommunityTarget: true, calculationEveryMin: 15 },
+  consensusAlerts: [],
+  shareEvents: [],
+  referrals: [],
+  issuedCards: [],
+  achievements: {},
   userPredictions: [],
   livePredictions: [],
   subscriptions: ['t-quantum7', 't-lea', 't-kenji'],
@@ -114,6 +189,24 @@ function reducer(s: State, a: Action): State {
       return { ...s, apiKeys: s.apiKeys.map((k) => (k.id === a.id ? { ...k, revoked: true } : k)) }
     case 'stripe_connect':
       return { ...s, stripeConnected: true }
+    case 'consensus_pro':
+      return { ...s, consensusPro: { active: a.active, since: a.active ? new Date().toISOString() : null } }
+    case 'consensus_config':
+      return { ...s, consensusConfig: { ...s.consensusConfig, ...a.patch } }
+    case 'alert_add':
+      return { ...s, consensusAlerts: [a.alert, ...s.consensusAlerts] }
+    case 'alert_update':
+      return { ...s, consensusAlerts: s.consensusAlerts.map((x) => (x.id === a.id ? { ...x, ...a.patch } : x)) }
+    case 'alert_remove':
+      return { ...s, consensusAlerts: s.consensusAlerts.filter((x) => x.id !== a.id) }
+    case 'share':
+      return { ...s, shareEvents: [a.event, ...s.shareEvents].slice(0, 500) }
+    case 'referral':
+      return { ...s, referrals: [a.visit, ...s.referrals].slice(0, 500) }
+    case 'issue_card':
+      return s.issuedCards.some((c) => c.verificationId === a.card.verificationId) ? s : { ...s, issuedCards: [a.card, ...s.issuedCards].slice(0, 200) }
+    case 'achievement':
+      return s.achievements[a.id] ? s : { ...s, achievements: { ...s.achievements, [a.id]: { at: a.at, verificationId: a.verificationId } } }
   }
 }
 
@@ -122,7 +215,7 @@ function loadState(): State {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
     if (!raw) return initialState
     const saved = JSON.parse(raw) as Partial<State>
-    return { ...initialState, ...saved, livePredictions: [], settings: { ...initialState.settings, ...saved.settings } }
+    return { ...initialState, ...saved, livePredictions: [], settings: { ...initialState.settings, ...saved.settings }, consensusConfig: { ...initialState.consensusConfig, ...saved.consensusConfig } }
   } catch {
     return initialState
   }

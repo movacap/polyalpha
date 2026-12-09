@@ -4,12 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { renderApp } from './render'
 
 describe('screens', () => {
-  it('Home shows the bottom navigation and a mock-data label', () => {
+  it('Markets home shows the five-tab navigation and a mock-data label', () => {
     renderApp('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    for (const label of ['Home', 'Traders', 'Feed', 'Profile']) expect(nav).toHaveTextContent(label)
+    for (const label of ['Markets', 'Traders', 'Predict', 'Feed', 'Profile']) expect(nav).toHaveTextContent(label)
     expect(screen.getAllByText('Simulated data').length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'What traders predict' })).toBeInTheDocument()
+  })
+
+  it('The previous home stays available as the dashboard', async () => {
+    renderApp('/predictions')
+    expect(await screen.findByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
   })
 
   it('Marketplace filters AI traders', async () => {

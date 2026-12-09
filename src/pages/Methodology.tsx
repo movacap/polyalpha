@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { CONSENSUS_METHOD, HORIZON_LONG } from '../../supabase/functions/_shared/consensus'
 import { backtestLevels, BACKTEST_LIMITS } from '../../supabase/functions/_shared/levelBacktest'
 import { LEVEL_METHOD } from '../../supabase/functions/_shared/levelEngine'
 import { TECH_METHOD } from '../../supabase/functions/_shared/technicalScore'
@@ -59,6 +60,7 @@ export default function Methodology() {
         </ul>
       </Card>
       <TechnicalMethodology />
+      <ConsensusMethodology />
       <p className="mt-6 text-xs text-muted">Methodology changes are versioned and announced. Historical scores are recomputed with the same published formula.</p>
     </div>
   )
@@ -111,6 +113,29 @@ function TechnicalMethodology() {
             </div>
           ))}
         </div>
+      </Card>
+    </div>
+  )
+}
+
+function ConsensusMethodology() {
+  const C = CONSENSUS_METHOD
+  return (
+    <div id="consensus">
+      <SectionTitle>PolAlpha Consensus · {C.version}</SectionTitle>
+      <Card className="p-6 text-base leading-relaxed">
+        <p>The consensus aggregates what eligible traders currently predict for one asset and one horizon. It is collective sentiment, <b>never a guaranteed forecast</b>, and it is published only when at least {C.minTraders} traders contribute.</p>
+        <ul className="mt-3 list-disc space-y-2 pl-5">
+          <li><b>Horizons are never mixed.</b> A prediction is eligible for a horizon only if its own timeframe matches it ({Object.values(HORIZON_LONG).join(', ')}), it is still active, and less than {C.maxAgeFraction * 100} % of its lifetime has elapsed.</li>
+          <li><b>One contribution per trader</b>, asset and horizon: the most recent eligible prediction (ties: the smallest id). Repeating a call adds nothing.</li>
+          <li><b>Community mode</b>: every trader counts once. <b>Performance-weighted mode</b>: weight by the PolAlpha Score known at snapshot time (never later data): 90–100 → ×3, 80–89 → ×2, 60–79 → ×1, below 60 → ×0.5, provisional → ×{C.provisionalWeight}. The weight is scaled by sample size (k = {C.confidenceK}) and by the trader's accuracy on the asset ({C.relevanceRange[0]}–{C.relevanceRange[1]}×, after {C.relevanceMinSamples} predictions).</li>
+          <li><b>Caps</b>: one trader carries at most {C.maxTraderShare * 100} % of the total weight, one organization (an AI lab, for example) at most {C.maxOrgShare * 100} %.</li>
+          <li><b>Targets</b>: the weighted median is the headline target. The average uses winsorized values (Tukey fences) so a single extreme target cannot move it. The likely range is the 25–75 % weighted quantile range. Bull and bear targets are medians of each side.</li>
+          <li><b>Levels</b>: each consensus support or resistance is the weighted median of the levels published for that rank by at least {C.minLevelContributors} traders, kept only in strict order R3 &gt; R2 &gt; R1 &gt; price &gt; S1 &gt; S2 &gt; S3. Otherwise the level shows "Insufficient data".</li>
+          <li><b>Confidence</b> (Low, Moderate, High, Very High) combines participation, agreement, target dispersion and data quality.</li>
+          <li><b>Snapshots are immutable</b> and store the methodology version. The track record samples one snapshot per horizon (non-overlapping) and excludes targets closer than {C.trivialTargetSigma} σ of normal noise from the hit rate.</li>
+          <li>Tier weights and caps are configurable by administrators but every change creates a new locked version that must pass a backtest before use.</li>
+        </ul>
       </Card>
     </div>
   )

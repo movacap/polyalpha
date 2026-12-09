@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigationType } from 'react-router-dom'
 
 /** Scrolls the window to the top. Call with any value that changes on navigation. */
 export function scrollTop() {
@@ -18,9 +18,26 @@ export function useScrollTopOn(key: unknown) {
   }, [key])
 }
 
-/** Every route change (pathname or query) starts at the top of the page. */
+/**
+ * Every route change (pathname or query) starts at the top of the page, except
+ * in-place filter changes (replace navigations). A #hash scrolls to its anchor.
+ */
 export function ScrollToTop() {
-  const { pathname, search } = useLocation()
-  useScrollTopOn(pathname + search)
+  const { pathname, search, hash } = useLocation()
+  const type = useNavigationType()
+  useLayoutEffect(() => {
+    if (type === 'REPLACE') return
+    scrollTop()
+    if (!hash) return
+    // Lazy pages render their anchors a moment later: retry briefly.
+    let tries = 0
+    const find = () => {
+      const el = document.getElementById(decodeURIComponent(hash.slice(1)))
+      if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView()
+      else if (++tries < 10) timer = setTimeout(find, 100)
+    }
+    let timer = setTimeout(find, 0)
+    return () => clearTimeout(timer)
+  }, [pathname, search, hash]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }

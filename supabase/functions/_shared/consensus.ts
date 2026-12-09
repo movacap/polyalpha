@@ -53,6 +53,8 @@ export const CONSENSUS_METHOD = {
   maxOrgShare: 0.15,
   minTraders: 5,
   minLevelContributors: 3,
+  /** Consensus targets closer than this many σ of the horizon are trivial: excluded from the hit rate. */
+  trivialTargetSigma: 0.25,
   winsorize: [0.05, 0.95] as const,
   distributionBinsPct: [-Infinity, -10, -5, -2, -1, 0, 1, 2, 5, 10, Infinity],
 } as const
@@ -416,7 +418,7 @@ export function evaluateSnapshot(s: ConsensusSnapshot, path: { t: number; p: num
   }
   const call = s.bullishPct === 0.5 ? null : s.bullishPct > 0.5 ? 1 : -1
   const sigmaH = annualVol * Math.sqrt(CONSENSUS_METHOD.horizons[s.horizon] / (365 * 24 * H))
-  const trivial = Math.abs(dist) / ref < 0.25 * sigmaH
+  const trivial = Math.abs(dist) / ref < CONSENSUS_METHOD.trivialTargetSigma * sigmaH
   return {
     directionCorrect: call == null ? null : Math.sign(final - ref) === call,
     targetHit: trivial ? null : hit,
