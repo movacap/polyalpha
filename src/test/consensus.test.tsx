@@ -94,3 +94,17 @@ describe('PolAlpha Consensus screens', () => {
 })
 
 const PRO = { consensusPro: { active: true, since: '2026-12-01T00:00:00Z' } }
+
+describe('Consensus target percentage', () => {
+  it('is computed against the displayed current price', async () => {
+    const { getLivePrice } = await import('../data/prices')
+    const { snapshot } = await import('../lib/consensus')
+    renderApp('/')
+    const card = screen.getByTestId('market-BTC')
+    const s = snapshot({ asset: 'BTC', horizon: '7d', group: 'all', mode: 'community' })
+    const expected = s.target!.median / getLivePrice('BTC') - 1
+    const sign = expected >= 0 ? '+' : '−'
+    const abs = Math.abs(expected * 100).toLocaleString('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    expect(card.textContent?.replace(/\s/g, ' ')).toContain(`${sign}${abs}`.replace(/\s/g, ' '))
+  })
+})

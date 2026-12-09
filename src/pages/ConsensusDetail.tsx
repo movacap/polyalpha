@@ -47,9 +47,10 @@ function SentimentCards({ v }: { v: ConsensusView }) {
   )
 }
 
-function TargetField({ m, v, horizon }: { m: Market; v: ConsensusView; horizon: ConsensusHorizon }) {
+function TargetField({ m, v, horizon, price }: { m: Market; v: ConsensusView; horizon: ConsensusHorizon; price: number }) {
   const full = v.target && 'p25' in v.target ? v.target : null
-  const move = v.expectedMovePct
+  // Expected move relative to the current price displayed above, not the snapshot's reference.
+  const move = v.target ? v.target.median / price - 1 : null
   return (
     <section className="mt-4 rounded-3xl bg-card p-2.5" data-testid="consensus-target">
       <div className="rounded-2xl bg-white px-5 py-5">
@@ -60,7 +61,7 @@ function TargetField({ m, v, horizon }: { m: Market; v: ConsensusView; horizon: 
               <span className="num text-[clamp(30px,9vw,40px)] font-bold leading-tight">{formatMarketPrice(m, v.target.median)}</span>
               {move != null && <span className={cx('num ml-auto text-lg font-bold', move >= 0 ? 'text-buy' : 'text-sell')}>{signedPct(move)}</span>}
             </div>
-            <div className="text-sm text-muted">{v.mode === 'weighted' ? 'Weighted median' : 'Median'} of eligible targets · expected move from {formatMarketPrice(m, v.referencePrice)}</div>
+            <div className="text-sm text-muted">{v.mode === 'weighted' ? 'Weighted median' : 'Median'} of eligible targets · expected move from the current price {formatMarketPrice(m, price)}</div>
           </>
         ) : (
           <div className="mt-2"><ProLock compact body="Consensus targets are part of Consensus Pro." /></div>
@@ -94,8 +95,9 @@ function Mini({ label, value, tone, wide }: { label: string; value: string; tone
   )
 }
 
-function LevelRow({ m, k, l }: { m: Market; k: LevelKey; l: ConsensusLevel | null }) {
+function LevelRow({ m, k, l, price }: { m: Market; k: LevelKey; l: ConsensusLevel | null; price: number }) {
   const res = k.startsWith('r')
+  const dist = l ? l.price / price - 1 : 0
   return (
     <li className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3" data-testid={`clevel-${k}`}>
       <span className={cx('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold', res ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')}>{k.toUpperCase()}</span>
@@ -103,7 +105,7 @@ function LevelRow({ m, k, l }: { m: Market; k: LevelKey; l: ConsensusLevel | nul
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="num text-xl font-bold">{formatMarketPrice(m, l.price)}</span>
-            <span className={cx('num text-sm font-semibold', l.distancePct >= 0 ? 'text-buy' : 'text-sell')}>{signedPct(l.distancePct)}</span>
+            <span className={cx('num text-sm font-semibold', dist >= 0 ? 'text-buy' : 'text-sell')}>{signedPct(dist)}</span>
           </div>
           <div className="text-sm text-muted">
             {formatNumber(l.contributors)} contributors · {STRENGTH_LABEL[l.strength]} · validation {l.validationRate == null ? 'n/a' : pct0(l.validationRate)}
@@ -408,7 +410,7 @@ export default function ConsensusDetail() {
       ) : (
         <>
           <div className="mt-4"><SentimentCards v={view} /></div>
-          <TargetField m={m} v={view} horizon={horizon} />
+          <TargetField m={m} v={view} horizon={horizon} price={price} />
 
           <div className="mt-4">
             <ConsensusChart
@@ -426,7 +428,7 @@ export default function ConsensusDetail() {
           <Section title="Consensus support & resistance" testId="consensus-levels">
             {view.levels ? (
               <>
-                <ul className="space-y-2">{LEVEL_ORDER.map((k) => <LevelRow key={k} m={m} k={k} l={view.levels![k]} />)}</ul>
+                <ul className="space-y-2">{LEVEL_ORDER.map((k) => <LevelRow key={k} m={m} k={k} l={view.levels![k]} price={price} />)}</ul>
                 <p className="px-2 pb-1 pt-3 text-sm text-muted">Weighted median of the levels published by at least {CONSENSUS_METHOD.minLevelContributors} traders, in strict order R3 &gt; R2 &gt; R1 &gt; price &gt; S1 &gt; S2 &gt; S3. Missing levels are never invented.</p>
               </>
             ) : <ProLock body="Consensus support and resistance levels are part of Consensus Pro." />}

@@ -9,7 +9,16 @@ describe('screens', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' })
     for (const label of ['Markets', 'Traders', 'Predict', 'Feed', 'Profile']) expect(nav).toHaveTextContent(label)
     expect(screen.getAllByText('Simulated data').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: 'What traders predict' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Predict. Prove. Earn.')
+    expect(screen.getByRole('heading', { name: 'Market Consensus' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
+    expect(screen.queryByText('What traders predict')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'My dashboard' })).toBeNull()
+  })
+
+  it('My dashboard is reachable from the profile', async () => {
+    renderApp('/profile')
+    expect(screen.getByTestId('dashboard-link').getAttribute('href')).toBe('/predictions')
   })
 
   it('The previous home stays available as the dashboard', async () => {
