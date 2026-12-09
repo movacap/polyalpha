@@ -20,11 +20,11 @@ describe('screens', () => {
 
   it('My dashboard is reachable from the profile', async () => {
     renderApp('/profile')
-    expect(screen.getByTestId('dashboard-link').getAttribute('href')).toBe('/predictions')
+    expect(screen.getByTestId('dashboard-link').getAttribute('href')).toBe('/dashboard')
   })
 
   it('The previous home stays available as the dashboard', async () => {
-    renderApp('/predictions')
+    renderApp('/dashboard')
     expect(await screen.findByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
   })
 

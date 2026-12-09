@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { HORIZON_LABEL, HORIZON_LONG, type ConsensusHorizon } from '../../supabase/functions/_shared/consensus'
 import { CONFIDENCE_LABEL, pct0, SentimentBar, SentimentSpark, signedPct } from '../components/ConsensusUI'
 import { MockBadge, Pct } from '../components/ui'
+import { TraderPredictionCard } from '../components/TraderPredictionCard'
+import { topTraderPredictions } from '../lib/discovery'
 import { ASSET_CLASSES, MARKETS } from '../data/markets'
 import { getLiveChange, getLivePrice } from '../data/prices'
 import { CONSENSUS_HORIZONS, history, historyStep, snapshot } from '../lib/consensus'
 import { accessFrom, redact } from '../lib/consensusAccess'
 import { formatMarketPrice, formatNumber } from '../lib/format'
-import { useApp, useLiveTick } from '../store/AppStore'
+import { useApp, useLeaderboard, useLiveTick } from '../store/AppStore'
 import type { AssetClass, Market } from '../types'
 import { Logo } from '../components/Brand'
 
@@ -88,6 +90,26 @@ function Select({ label, value, onChange, children }: { label: string; value: st
   )
 }
 
+function TopTraderPredictions() {
+  const { allPredictions } = useApp()
+  const board = useLeaderboard()
+  const rows = useMemo(() => new Map(board.map((r) => [r.traderId, r])), [board])
+  const top = useMemo(() => topTraderPredictions(allPredictions, board, 3), [allPredictions, board])
+  return (
+    <section className="mt-10" aria-labelledby="top-predictions-title" data-testid="top-trader-predictions">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="top-predictions-title" className="text-[clamp(24px,6.8vw,30px)] font-bold leading-tight tracking-tight">Top Trader Predictions</h2>
+        <Link to="/predictions" className="flex min-h-11 shrink-0 items-center text-[15px] font-semibold text-buy">View all</Link>
+      </div>
+      <p className="mt-2 text-base text-muted">Latest predictions from top-ranked traders.</p>
+      <div className="mt-6 space-y-6">
+        {top.map((p) => <TraderPredictionCard key={p.id} prediction={p} row={rows.get(p.authorId)} />)}
+        {top.length === 0 && <p className="text-base text-muted">No active prediction from ranked traders right now.</p>}
+      </div>
+    </section>
+  )
+}
+
 export default function Markets() {
   useLiveTick()
   const { state } = useApp()
@@ -112,7 +134,9 @@ export default function Markets() {
         <button type="button" onClick={() => navigate('/create')} className="mt-6 flex h-[62px] w-full items-center justify-center rounded-2xl bg-ink text-lg font-semibold text-white transition-colors hover:bg-gray-800">+ New prediction</button>
       </section>
 
-      <section className="mt-12" aria-labelledby="consensus-title">
+      <TopTraderPredictions />
+
+      <section className="mt-10" aria-labelledby="consensus-title">
         <MockBadge className="mb-3 px-2 py-0.5 text-[11px]" />
         <h2 id="consensus-title" className="whitespace-nowrap text-[clamp(24px,6.8vw,30px)] font-bold leading-tight tracking-tight">Market Consensus</h2>
         <p className="mt-3 text-base text-muted">The collective intelligence of traders.</p>

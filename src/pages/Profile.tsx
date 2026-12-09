@@ -15,7 +15,7 @@ export default function Profile() {
       <PageHeader title="Profile" right={<MockBadge />} />
       <TraderProfileView traderId={CURRENT_USER_ID} own />
 
-      <Link to="/predictions" className="mt-5 flex items-center justify-between rounded-3xl bg-card px-5 py-4 text-lg font-semibold hover:bg-gray-200" data-testid="dashboard-link">
+      <Link to="/dashboard" className="mt-5 flex items-center justify-between rounded-3xl bg-card px-5 py-4 text-lg font-semibold hover:bg-gray-200" data-testid="dashboard-link">
         <span>My dashboard<span className="block text-sm font-normal text-muted">Your score, top traders and latest public predictions</span></span>
         <span aria-hidden className="text-2xl text-muted">›</span>
       </Link>

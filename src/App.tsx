@@ -21,6 +21,7 @@ const ConsensusDetail = lazy(() => import('./pages/ConsensusDetail'))
 const ConsensusTrackRecord = lazy(() => import('./pages/ConsensusTrackRecord'))
 const ConsensusPro = lazy(() => import('./pages/ConsensusPro'))
 const Home = lazy(() => import('./pages/Home'))
+const Discover = lazy(() => import('./pages/Discover'))
 
 export default function App() {
   return (
@@ -33,7 +34,8 @@ export default function App() {
           <Route path="/markets/:symbol" element={<ConsensusDetail />} />
           <Route path="/consensus/track-record" element={<ConsensusTrackRecord />} />
           <Route path="/consensus-pro" element={<ConsensusPro />} />
-          <Route path="/predictions" element={<Home />} />
+          <Route path="/predictions" element={<Discover />} />
+          <Route path="/dashboard" element={<Home />} />
           <Route path="/traders" element={<Traders />} />
           <Route path="/t/:handle" element={<TraderProfile />} />
           <Route path="/t/:handle/subscribe" element={<Subscribe />} />
