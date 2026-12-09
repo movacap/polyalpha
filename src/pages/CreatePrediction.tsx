@@ -4,6 +4,7 @@ import type { LevelKey, Levels } from '../../supabase/functions/_shared/validati
 import { LEVEL_KEYS, RESISTANCE_KEYS, SUPPORT_KEYS, validatePrediction } from '../../supabase/functions/_shared/validation'
 import { LevelLadder, TargetPicker } from '../components/LevelLadder'
 import { MarketRow } from '../components/MarketRow'
+import { useScrollTopOn } from '../components/ScrollToTop'
 import { NumberField, Slider } from '../components/NumberField'
 import { BigPrice, Button, Card, Chip, DirectionPill, MockBadge, Segmented, cx } from '../components/ui'
 import { ASSET_CLASSES, MARKETS, getMarket } from '../data/markets'
@@ -54,6 +55,7 @@ export default function CreatePrediction() {
   const amp = customAmp ?? amplitude
   const flow = mode === 'pro' ? PRO_FLOW : SIMPLE_FLOW
   const stepIndex = flow.indexOf(step)
+  useScrollTopOn(`${step}:${published?.id ?? ''}`)
   const next = () => setStep(flow[stepIndex + 1])
   // A level that is switched off can no longer be the target.
   const setLevels = (l: Levels) => {

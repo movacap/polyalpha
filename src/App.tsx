@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import { ScrollToTop } from './components/ScrollToTop'
 import { AppLayout } from './components/Layout'
 import { Empty, PageHeader } from './components/ui'
 import Feed from './pages/Feed'
@@ -19,6 +20,7 @@ const Methodology = lazy(() => import('./pages/Methodology'))
 export default function App() {
   return (
     <Suspense fallback={<div className="p-8 text-center text-muted">Loading…</div>}>
+      <ScrollToTop />
       <Routes>
         <Route path="/create" element={<CreatePrediction />} />
         <Route element={<AppLayout />}>
