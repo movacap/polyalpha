@@ -8,6 +8,7 @@ import { useApp, useLeaderboard, useTraderPredictions, useTraderStats } from '..
 import { Bars, RateBar } from './Charts'
 import { PredictionCard } from './PredictionCard'
 import { ScoreGauge } from './ScoreGauge'
+import { AccuracyHistory, SupportResistanceCards, TechnicalPerformance } from './TechnicalPerformance'
 import { Avatar, Button, Card, Empty, Segmented, SectionTitle, Stat } from './ui'
 
 export function TraderProfileView({ traderId, own = false }: { traderId: string; own?: boolean }) {
@@ -55,13 +56,28 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
         )}
       </Card>
 
-      <div className="mt-5 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-3">
-        <Stat label="Directions correct" value={`${formatNumber(b.directionRate * 100, 1)} %`} />
-        <Stat label="Targets hit" value={`${formatNumber(b.targetRate * 100, 1)} %`} />
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <PerfCard label="Directions correct" value={`${formatNumber(b.directionRate * 100, 1)} %`} />
+        <PerfCard label="Targets hit" value={`${formatNumber(b.targetRate * 100, 1)} %`} />
+        <SupportResistanceCards t={stats.technical} />
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-3">
         <Stat label="Resolved predictions" value={formatNumber(b.resolved)} sub={`${formatNumber(stats.active)} active`} />
         <Stat label="World rank" value={rank ? `#${rank}` : '—'} sub={`of ${board.length}`} />
         <Stat label="Subscribers" value={formatNumber(t.subscribers)} />
         <Stat label="Monthly revenue" value={formatPrice(traderMonthlyRevenue(t.subscribers, price), 0)} sub="80 % share, after platform fee" />
+      </div>
+
+      <SectionTitle action={<Link to={`/compare?a=${t.handle}`} className="text-base font-semibold text-buy">Compare</Link>}>Technical performance</SectionTitle>
+      <TechnicalPerformance stats={stats} />
+
+      <SectionTitle>Technical accuracy over time</SectionTitle>
+      <Card className="p-3"><div className="rounded-2xl bg-white p-4">
+        <AccuracyHistory data={stats.technicalHistory} />
+      </div></Card>
+      <div className="mt-2 text-center">
+        <Link to="/methodology#technical" className="text-base font-semibold text-buy">How are levels evaluated?</Link>
       </div>
 
       <SectionTitle>Score history</SectionTitle>
@@ -94,6 +110,17 @@ export function TraderProfileView({ traderId, own = false }: { traderId: string;
         {list.length === 0 && <Empty title={tab === 'active' ? 'No active prediction' : 'No resolved prediction yet'} />}
       </div>
       <p className="mt-5 text-center text-sm text-muted">Every prediction is kept forever, including failures.</p>
+    </div>
+  )
+}
+
+function PerfCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-3xl bg-card p-2.5">
+      <div className="truncate px-2 pb-1.5 pt-1 text-sm font-medium text-muted">{label}</div>
+      <div className="rounded-2xl bg-white px-3.5 py-3">
+        <div className="num whitespace-nowrap text-[clamp(26px,7.5vw,34px)] font-bold leading-tight">{value}</div>
+      </div>
     </div>
   )
 }

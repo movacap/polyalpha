@@ -70,6 +70,16 @@ supabase/
 
 `Score = 100 × (0.70 × A* + 0.15 × C + 0.15 × D)`. Difficulty-weighted accuracy (A) with small-sample shrinkage (A*), monthly consistency (C) and average difficulty (D). Trivial predictions (target within normal market noise) and repetitive duplicates do not count. See `/methodology` or `src/lib/score.ts`.
 
+## Technical levels and Technical Score
+
+Every Pro support and resistance (R1–R3, S1–S3) is evaluated from publication to expiry by one shared engine, used by the app, the Edge Function and the backtest:
+
+- `supabase/functions/_shared/levelEngine.ts`: methodology `levels-v1.0` (volatility-adjusted touch tolerance, reaction threshold and confirmation window, conservative handling of ambiguous bars and data gaps). Statuses: pending, touched, validated, broken, untested, unresolved.
+- `supabase/functions/_shared/technicalScore.ts`: Technical Score `tech-v1.0` (support and resistance accuracy, reaction strength, placement precision, difficulty, consistency, coverage). Official after 20 eligible tests. Kept separate from the PolyAlpha Score.
+- `supabase/functions/_shared/levelBacktest.ts`: random-level backtest that a methodology must pass before activation.
+- `supabase/migrations/20261209020000_level_tracking.sql`: `evaluation_methodologies` (locked parameters, activation only after a passed backtest), `level_evaluations` (locked price checked against the published level, only moves inside the lifetime, finalized rows immutable, same visibility as the prediction), `trader_technical_scores` and the `technical_leaderboard` view (official scores of the active methodology only).
+- `supabase/functions/evaluate-levels`: the evaluation job. Schedule it every 15 minutes with Supabase Cron, calling `POST /functions/v1/evaluate-levels` with the service role key.
+
 ## Roadmap
 
 1. ✅ Phase 1: full app with simulated data, tests, schema and RLS.

@@ -6,7 +6,8 @@ import { Avatar, BigPrice, Button, Card, Empty, MockBadge, PageHeader, Pct, Prog
 import { getMarket } from '../data/markets'
 import { getLivePrice, getSeries } from '../data/prices'
 import { CURRENT_USER_ID, getTrader } from '../data/traders'
-import { evaluate } from '../lib/evaluations'
+import { evaluate, evaluateLevelsOf } from '../lib/evaluations'
+import type { LevelEvaluation, LevelStatus } from '../../supabase/functions/_shared/levelEngine'
 import { formatDate, formatDateTime, formatDuration, formatMarketPrice, formatNumber } from '../lib/format'
 import { timeframeDisplay } from '../lib/timeframes'
 import { sha256Hex, useApp, useLiveTick } from '../store/AppStore'
@@ -21,24 +22,58 @@ interface LadderRow {
   tone: LadderTone
   note?: string
   isTarget?: boolean
+  tech?: LevelEvaluation
+}
+
+export const STATUS_LABEL: Record<LevelStatus, string> = {
+  pending: 'Pending',
+  touched: 'Touched',
+  validated: 'Validated ✓',
+  broken: 'Broken ✕',
+  untested: 'Untested',
+  unresolved: 'Unresolved',
+}
+const STATUS_CHIP: Record<LevelStatus, string> = {
+  pending: 'bg-gray-100 text-gray-600',
+  touched: 'bg-amber-50 text-amber-700',
+  validated: 'bg-buy text-white',
+  broken: 'bg-sell text-white',
+  untested: 'bg-gray-100 text-gray-500',
+  unresolved: 'bg-gray-100 text-gray-500',
+}
+
+function techNote(l: LevelEvaluation, side: 'res' | 'sup'): string {
+  const word = side === 'res' ? 'Rejection' : 'Bounce'
+  switch (l.status) {
+    case 'validated': return `${word} confirmed ${formatDateTime(l.reactionAt!)}${l.wasBroken ? ` · broken later ${formatDateTime(l.brokenAt!)}` : ''}`
+    case 'broken': return `Broken ${formatDateTime(l.brokenAt!)}`
+    case 'touched': return `Touched ${formatDateTime(l.firstTouchAt!)} · awaiting confirmation`
+    case 'pending': return 'Not tested yet'
+    case 'untested': return 'Expired without being reached'
+    case 'unresolved': return l.ambiguous ? 'Ambiguous price action' : l.dataGap ? 'Insufficient market data' : 'No confirmed reaction before expiry'
+  }
 }
 
 const toneText: Record<LadderTone, string> = { res: 'text-buy', sup: 'text-sell', buy: 'text-buy', sell: 'text-sell', ref: 'text-ink' }
 const toneChip: Record<LadderTone, string> = { res: 'bg-buy-soft text-buy', sup: 'bg-sell-soft text-sell', buy: 'bg-buy text-white', sell: 'bg-sell text-white', ref: 'bg-gray-100 text-ink' }
 
 /** R3 … S3 plus reference and target, in strictly descending price order. */
-export function buildLadder(p: Prediction, e: Evaluation): LadderRow[] {
-  const touched = new Map(e.levels.map((l) => [l.key, l]))
+export function buildLadder(p: Prediction, e: Evaluation, tech: LevelEvaluation[] = []): LadderRow[] {
+  const techOf = new Map(tech.map((l) => [l.key, l]))
   const rows: LadderRow[] = LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => {
-    const t = touched.get(k)
     const isTarget = p.targetLevel === k
+    const tone: LadderTone = k.startsWith('r') ? 'res' : 'sup'
+    const l = techOf.get(k)
+    // Target achievement and technical validation are independent.
+    const target = isTarget ? (e.targetHit ? `Target hit ${formatDateTime(e.targetHitAt!)}` : 'Target not reached yet') : null
     return {
       key: k,
       label: isTarget ? `${k.toUpperCase()} · TARGET ✓` : k.toUpperCase(),
       value: p.levels[k] as number,
-      tone: k.startsWith('r') ? 'res' : 'sup',
+      tone,
       isTarget,
-      note: t?.touched ? `${isTarget ? 'Hit' : 'Touched'} ${formatDateTime(t.touchedAt!)}` : isTarget ? 'Not reached yet' : 'Not touched',
+      tech: l,
+      note: [target, l ? techNote(l, tone as 'res' | 'sup') : null].filter(Boolean).join(' · '),
     }
   })
   rows.push({ key: 'ref', label: 'Reference', value: p.referencePrice, tone: 'ref' })
@@ -50,12 +85,14 @@ export function buildLadder(p: Prediction, e: Evaluation): LadderRow[] {
 function PriceLadder({ p, e, m }: { p: Prediction; e: Evaluation; m: Market }) {
   return (
     <div className="space-y-2" data-testid="price-ladder">
-      {buildLadder(p, e).map((r) => (
+      {buildLadder(p, e, evaluateLevelsOf(p)).map((r) => (
         <div key={r.key} data-testid={`ladder-${r.key}`} className={cx('rounded-2xl px-4 py-3', r.isTarget ? (p.direction === 'BUY' ? 'bg-buy-soft ring-2 ring-buy' : 'bg-sell-soft ring-2 ring-sell') : 'bg-white')}>
           <div className="flex items-center gap-2">
             <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-bold', r.isTarget ? (p.direction === 'BUY' ? 'bg-buy text-white' : 'bg-sell text-white') : toneChip[r.tone])}>{r.label}</span>
-            {r.note && <span className="text-sm text-muted">{r.note}</span>}
+            {r.tech && <span data-testid={`status-${r.key}`} className={cx('ml-auto rounded-full px-2.5 py-0.5 text-sm font-bold', STATUS_CHIP[r.tech.status])}>{STATUS_LABEL[r.tech.status]}</span>}
+            {!r.tech && r.note && <span className="text-sm text-muted">{r.note}</span>}
           </div>
+          {r.tech && <div className="mt-1 text-sm text-muted">{r.note}{r.tech.touches > 0 && ` · ${r.tech.touches} touch${r.tech.touches > 1 ? 'es' : ''} · max reaction ${formatNumber(r.tech.maxReactionPct * 100, 1)}\u00a0%`}</div>}
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
             <span className={cx('price-secondary', toneText[r.tone])}>{formatMarketPrice(m, r.value)}</span>
             <Pct value={(r.value - p.referencePrice) / p.referencePrice} className="ml-auto text-[15px]" />
@@ -91,12 +128,14 @@ export default function PredictionDetail() {
     const locked0 = p.premium && e0.status === 'active' && !subscribed0
     const ref: ChartLevel = { key: 'Ref', price: p.referencePrice, kind: 'ref' }
     if (locked0) return [ref]
-    const touched = new Map(e0.levels.map((l) => [l.key, l.touched]))
+    const tech = new Map(evaluateLevelsOf(p).map((l) => [l.key, l]))
     const lv: ChartLevel[] = LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => ({
       key: p.targetLevel === k ? `${k.toUpperCase()} · TARGET` : k.toUpperCase(),
       price: p.levels[k] as number,
       kind: (k.startsWith('r') ? 'res' : 'sup') as ChartLevel['kind'],
-      touched: touched.get(k),
+      status: tech.get(k)?.status,
+      reactionAt: tech.get(k)?.reactionAt ?? null,
+      brokenAt: tech.get(k)?.status === 'broken' ? tech.get(k)?.brokenAt ?? null : null,
       isTarget: p.targetLevel === k,
     }))
     // Pro: the target is one of the levels (highlighted), never a separate line.

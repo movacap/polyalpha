@@ -16,6 +16,7 @@ import CreatePrediction from './pages/CreatePrediction'
 const Admin = lazy(() => import('./pages/Admin'))
 const Developers = lazy(() => import('./pages/Developers'))
 const Methodology = lazy(() => import('./pages/Methodology'))
+const Compare = lazy(() => import('./pages/Compare'))
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/p/:id" element={<PredictionDetail />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/methodology" element={<Methodology />} />
+          <Route path="/compare" element={<Compare />} />
           <Route path="/developers" element={<Developers />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<div className="pt-4"><PageHeader title="Not found" back="/" /><Empty title="This page does not exist" /></div>} />

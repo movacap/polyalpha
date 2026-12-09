@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { INTERVALS, bucketOf, defaultInterval, intervalMs, mergeLevels, spreadLabels, toCandles, type Candle, type IntervalId } from '../lib/candles'
 import { formatDateTime, formatMarketPrice, formatNumber, getLocale } from '../lib/format'
+import type { LevelStatus } from '../../supabase/functions/_shared/levelEngine'
 import type { Market, PricePoint } from '../types'
 import { cx } from './ui'
 
@@ -25,6 +26,11 @@ export interface ChartLevel {
   price: number
   kind: ChartLevelKind
   touched?: boolean
+  /** Technical evaluation of a support/resistance level (levels-v1.0). */
+  status?: LevelStatus
+  /** Time of the confirmed bounce / rejection, and of the break for broken levels. */
+  reactionAt?: number | null
+  brokenAt?: number | null
   /** The prediction's target: drawn as a thicker solid line (a level in Pro mode, its own line in Simple mode). */
   isTarget?: boolean
 }
@@ -45,8 +51,11 @@ interface Overlay {
   paneW: number
   paneH: number
   axisW: number
-  labels: { name: string; y: number; lineY: number; color: string; price: number; touched: boolean; target: boolean }[]
+  labels: { name: string; y: number; lineY: number; color: string; price: number; touched: boolean; target: boolean; badge: 'ok' | 'ko' | 'neutral' | null }[]
+  marks: { x: number; y: number; kind: 'ok' | 'ko'; key: string }[]
 }
+
+const badgeOf = (s?: LevelStatus): 'ok' | 'ko' | 'neutral' | null => (s === 'validated' ? 'ok' : s === 'broken' ? 'ko' : s === 'untested' || s === 'unresolved' ? 'neutral' : null)
 
 export function PredictionChart({
   market,
@@ -73,7 +82,7 @@ export function PredictionChart({
   const [mode, setMode] = useState<'candles' | 'line'>('candles')
   const [full, setFull] = useState(false)
   const [legend, setLegend] = useState<{ time: number; c: Candle } | null>(null)
-  const [overlay, setOverlay] = useState<Overlay>({ publishX: null, expiryX: null, paneW: 0, paneH: 0, axisW: 0, labels: [] })
+  const [overlay, setOverlay] = useState<Overlay>({ publishX: null, expiryX: null, paneW: 0, paneH: 0, axisW: 0, labels: [], marks: [] })
 
   const box = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -187,7 +196,8 @@ export function PredictionChart({
         price: l.price,
         color: colorOf(l.kind, bullish),
         lineWidth: l.isTarget ? 3 : 1,
-        lineStyle: l.isTarget ? LineStyle.Solid : LineStyle.Dashed,
+        // Target: thick solid. Pending/touched: dashed. Validated/broken: solid. Untested/unresolved: dotted.
+        lineStyle: l.isTarget || l.status === 'validated' || l.status === 'broken' ? LineStyle.Solid : l.status === 'untested' || l.status === 'unresolved' ? LineStyle.Dotted : LineStyle.Dashed,
         axisLabelVisible: false,
         title: '',
       }),
@@ -212,9 +222,18 @@ export function PredictionChart({
         const labels = merged.map((m, i) => {
           const lv = levelsRef.current.filter((l) => m.keys.includes(l.key))
           const main = lv.find((l) => l.isTarget) ?? lv[0]
-          return { name: m.name, y: ys[i], lineY: raw[i], color: colorOf(main.kind, bullish), price: m.price, touched: lv.some((l) => l.touched), target: !!main.isTarget }
+          const withStatus = lv.find((l) => l.status)
+          return { name: m.name, y: ys[i], lineY: raw[i], color: colorOf(main.kind, bullish), price: m.price, touched: lv.some((l) => l.touched), target: !!main.isTarget, badge: badgeOf(withStatus?.status) }
         })
-        const next: Overlay = { publishX, expiryX, paneW: pane.width, paneH: pane.height, axisW: Math.max(0, (box.current?.clientWidth ?? pane.width) - pane.width), labels }
+        const marks: Overlay['marks'] = []
+        for (const l of levelsRef.current) {
+          const at = l.reactionAt ?? l.brokenAt
+          if (at == null) continue
+          const x = ts.timeToCoordinate(toTime(bucketOf(at, ms)))
+          const y = s.priceToCoordinate(l.price)
+          if (x != null && y != null) marks.push({ x, y, kind: l.reactionAt != null ? 'ok' : 'ko', key: l.key })
+        }
+        const next: Overlay = { publishX, expiryX, paneW: pane.width, paneH: pane.height, axisW: Math.max(0, (box.current?.clientWidth ?? pane.width) - pane.width), labels, marks }
         const key = JSON.stringify(next)
         if (key !== prev) {
           prev = key
@@ -301,10 +320,22 @@ export function PredictionChart({
                 <div className="absolute bottom-1 -translate-x-1/2 rounded-md bg-card px-1.5 py-0.5 text-[11px] font-semibold text-ink" style={{ left: overlay.expiryX }}>Expiry</div>
               </>
             )}
+            {overlay.marks.map((mk) =>
+              mk.x < 0 || mk.x > overlay.paneW ? null : (
+                <div key={mk.key} className={cx('absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[11px] font-bold text-white ring-2 ring-white', mk.kind === 'ok' ? 'bg-buy' : 'bg-sell')} style={{ left: mk.x, top: mk.y }}>
+                  {mk.kind === 'ok' ? '✓' : '✕'}
+                </div>
+              ),
+            )}
             {overlay.labels.map((l) =>
               l.lineY < -100 ? null : (
                 <div key={l.name} className={cx('absolute flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-[12px] font-bold', l.target ? 'py-0.5 text-white' : 'bg-white/90')} style={{ top: l.y, right: overlay.axisW + 4, color: l.target ? '#fff' : l.color, background: l.target ? l.color : undefined, maxWidth: overlay.paneW - 8 }}>
-                  <span>{l.name}{l.touched ? ' ✓' : ''}</span>
+                  {l.badge && (
+                    <span data-testid={`badge-${l.badge}`} className={cx('flex h-4 w-4 items-center justify-center rounded-full text-[10px] leading-none text-white', l.badge === 'ok' ? 'bg-buy' : l.badge === 'ko' ? 'bg-sell' : 'bg-gray-400')}>
+                      {l.badge === 'ok' ? '✓' : l.badge === 'ko' ? '✕' : '○'}
+                    </span>
+                  )}
+                  <span>{l.name}{!l.badge && l.touched ? ' ✓' : ''}</span>
                   <span className="num font-semibold">{l.target ? '— ' : ''}{formatNumber(l.price, market.decimals)}</span>
                 </div>
               ),
@@ -312,7 +343,7 @@ export function PredictionChart({
           </div>
         </div>
         <div className="px-4 pb-3 pt-1 text-xs text-muted">
-          Shaded area: market before publication. Pinch or scroll to zoom, drag to pan.
+          Shaded area: market before publication. ✓ confirmed reaction · ✕ broken level · ○ untested. Pinch or scroll to zoom, drag to pan.
         </div>
       </div>
     </section>

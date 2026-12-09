@@ -148,3 +148,59 @@ describe('database guarantees', () => {
     await expect(as(ALICE, 'authenticated', `select publish_prediction($1, 'ETH', 'BUY', 3300, $2)`, [aliceProfile, inAWeek()])).rejects.toThrow(/No fresh market price/)
   })
 })
+
+describe('technical level tracking', () => {
+  const LEGACY = '00000000-0000-0000-0000-00000000aaaa'
+  const cols = `prediction_id, level_key, methodology_version, locked_price, status, distance_z, tolerance, reaction_threshold, break_threshold, confirm_bars, evaluated_through`
+  const evalRow = (key: string, price: number, status = 'pending', extra = '', extraVals = '') =>
+    `insert into level_evaluations (${cols}${extra}) values ('${LEGACY}', '${key}', 'levels-v1.0', ${price}, '${status}', 0.8, 0.003, 0.02, 0.006, 17, now() + interval '2 hours'${extraVals})`
+
+  it('methodologies are locked and must pass a backtest before activation', async () => {
+    await expect(as(null, 'service_role', `update evaluation_methodologies set params = '{}' where version = 'levels-v1.0'`)).rejects.toThrow(/locked/)
+    await expect(as(null, 'service_role', `update evaluation_methodologies set status = 'draft' where version = 'levels-v1.0'`)).rejects.toThrow(/cannot go back/)
+    await expect(as(null, 'service_role', `insert into evaluation_methodologies (version, kind, params, status, activated_at) values ('levels-v9', 'levels', '{}', 'backtested', now())`)).rejects.toThrow(/backtest_before_use/)
+    await expect(as(null, 'service_role', `insert into evaluation_methodologies (version, kind, params, status, backtest, activated_at) values ('levels-v9', 'levels', '{}', 'active', '{"passed":false}', now())`)).rejects.toThrow()
+    await as(null, 'service_role', `insert into evaluation_methodologies (version, kind, params) values ('levels-v2-draft', 'levels', '{}')`)
+    await expect(as(null, 'service_role', `insert into level_evaluations (${cols}) values ('${LEGACY}', 'r1', 'levels-v2-draft', 95000, 'pending', 0.8, 0.003, 0.02, 0.006, 17, now())`)).rejects.toThrow(/has not passed its backtest/)
+  })
+
+  it('only the evaluation job writes evaluations, with the locked published price', async () => {
+    await expect(as(ALICE, 'authenticated', evalRow('r1', 95000))).rejects.toThrow(/row-level security/)
+    await expect(as(null, 'service_role', evalRow('r1', 95500))).rejects.toThrow(/does not match published level/)
+    await expect(as(null, 'service_role', evalRow('r2', 97000))).rejects.toThrow(/does not match published level/)
+    await as(null, 'service_role', evalRow('r1', 95000))
+    const r = await as(null, 'service_role', `select status from level_evaluations where prediction_id = '${LEGACY}' and level_key = 'r1'`)
+    expect(r.rows).toEqual([{ status: 'pending' }])
+    // Premium and still active: its level evaluations are as private as the prediction.
+    expect((await as(null, 'anon', `select 1 from level_evaluations where prediction_id = '${LEGACY}'`)).rows).toHaveLength(0)
+  })
+
+  it('ignores market moves outside the prediction lifetime', async () => {
+    await expect(as(null, 'service_role', evalRow('s1', 90000, 'touched', ', touches, first_touch_at', `, 1, now() - interval '1 day'`))).rejects.toThrow(/between publication and expiry/)
+    await expect(as(null, 'service_role', evalRow('s1', 90000, 'touched', ', touches, first_touch_at', `, 1, now() + interval '30 days'`))).rejects.toThrow(/between publication and expiry/)
+  })
+
+  it('enforces consistent statuses (touching is not validating, untested is never touched)', async () => {
+    await expect(as(null, 'service_role', evalRow('s1', 90000, 'validated', ', touches, first_touch_at, finalized_at', `, 1, now() + interval '1 hour', now()`))).rejects.toThrow(/validated_has_reaction/)
+    await expect(as(null, 'service_role', evalRow('s1', 90000, 'untested', ', touches, first_touch_at, finalized_at', `, 1, now() + interval '1 hour', now()`))).rejects.toThrow(/untested_never_touched/)
+    await expect(as(null, 'service_role', evalRow('s1', 90000, 'broken'))).rejects.toThrow()
+  })
+
+  it('a finalized evaluation can never be modified or deleted', async () => {
+    await as(null, 'service_role', `update level_evaluations set status = 'validated', touches = 1, first_touch_at = now() + interval '1 hour', reaction_at = now() + interval '2 hours', finalized_at = now() where prediction_id = '${LEGACY}' and level_key = 'r1'`)
+    await expect(as(null, 'service_role', `update level_evaluations set status = 'broken', broken_at = now() + interval '3 hours', was_broken = true where prediction_id = '${LEGACY}' and level_key = 'r1'`)).rejects.toThrow(/finalized/)
+    await expect(as(null, 'service_role', `update level_evaluations set locked_price = 1 where prediction_id = '${LEGACY}'`)).rejects.toThrow()
+    await expect(as(null, 'service_role', `delete from level_evaluations where prediction_id = '${LEGACY}'`)).rejects.toThrow(/cannot be deleted/)
+  })
+
+  it('official technical rankings only list official scores of the active methodology', async () => {
+    const row = (trader: string, version: string, official: boolean, score: number) =>
+      `insert into trader_technical_scores (trader_id, methodology_version, score, official, reaction, precision, difficulty, consistency, coverage, per_level, levels_published, levels_tested, levels_validated, levels_broken, levels_untested, levels_unresolved, eligible_tests)
+       values ('${trader}', '${version}', ${score}, ${official}, 0.5, 0.5, 0.5, 0.5, 0.5, '[]', 30, 25, 15, 10, 5, 0, 25)`
+    await as(null, 'service_role', row(aliceProfile, 'tech-v1.0', true, 61))
+    await as(null, 'service_role', row(bobProfile, 'tech-v1.0', false, 90))
+    await expect(as(ALICE, 'authenticated', row(ALICE, 'tech-v1.0', true, 99))).rejects.toThrow()
+    const r = await as(null, 'anon', `select trader_id, rank::int as rank from technical_leaderboard`)
+    expect(r.rows).toEqual([{ trader_id: aliceProfile, rank: 1 }])
+  })
+})

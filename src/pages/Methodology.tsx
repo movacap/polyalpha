@@ -1,4 +1,11 @@
-import { Card, PageHeader, SectionTitle } from '../components/ui'
+import { useMemo } from 'react'
+import { backtestLevels, BACKTEST_LIMITS } from '../../supabase/functions/_shared/levelBacktest'
+import { LEVEL_METHOD } from '../../supabase/functions/_shared/levelEngine'
+import { TECH_METHOD } from '../../supabase/functions/_shared/technicalScore'
+import { Card, MockBadge, PageHeader, SectionTitle } from '../components/ui'
+import { MARKETS } from '../data/markets'
+import { getSeries } from '../data/prices'
+import { formatNumber } from '../lib/format'
 import { SCORE_PARAMS } from '../lib/score'
 
 export default function Methodology() {
@@ -51,7 +58,60 @@ export default function Methodology() {
           <li>Suspicious patterns (multi-accounts, wash subscriptions, API bursts) are surfaced to moderators in the admin dashboard.</li>
         </ul>
       </Card>
+      <TechnicalMethodology />
       <p className="mt-6 text-xs text-muted">Methodology changes are versioned and announced. Historical scores are recomputed with the same published formula.</p>
+    </div>
+  )
+}
+
+function TechnicalMethodology() {
+  const P = LEVEL_METHOD.params
+  const T = TECH_METHOD.params
+  const W = T.weights
+  const backtests = useMemo(() => MARKETS.slice(0, 6).map((m) => ({ m, r: backtestLevels(getSeries(m.symbol), m.annualVol, { samples: 120 }) })), [])
+  return (
+    <div id="technical">
+      <SectionTitle>Technical levels · {LEVEL_METHOD.version}</SectionTitle>
+      <Card className="p-6 text-base leading-relaxed">
+        <p>Every support and resistance is tracked from publication to expiry, on market data only. The rules below were locked on {LEVEL_METHOD.lockedAt.slice(0, 10)} before any evaluation and never change for this version.</p>
+        <ul className="mt-3 list-disc space-y-2 pl-5">
+          <li><b>Touch</b>: price comes within the tolerance tol = {P.touchTolSigma} × σ<sub>bar</sub> (between {P.minTol * 100} % and {P.maxTol * 100} %), where σ<sub>bar</sub> is the asset's normal move over one bar.</li>
+          <li><b>Validated</b>: after the touch, price moves away by at least max({P.reactionMinTol} × tol, {P.reactionSigma} × σ<sub>bar</sub> × √W) within the confirmation window W ({P.minConfirmBars} to {P.maxConfirmBars} bars, {P.confirmFraction * 100} % of the horizon), before any close beyond the level. Down for a resistance (rejection), up for a support (bounce).</li>
+          <li><b>Broken</b>: a bar closes beyond the level by {P.breakTol} × tol before the reaction.</li>
+          <li><b>A touch alone is never a success.</b> If both the reaction and the break happen in the same bar, or if data is missing in the window, the test is inconclusive and the level waits for its next touch.</li>
+          <li><b>Statuses</b>: Pending (not tested yet), Touched (awaiting confirmation), Validated, Broken, Untested (expired without being reached), Unresolved (ambiguous or insufficient data). Untested and unresolved levels are never counted as successes or failures.</li>
+          <li>Reaching the target and validating a level are independent: a target can be hit without its level producing a bounce or rejection.</li>
+        </ul>
+      </Card>
+
+      <SectionTitle>Technical Score · {TECH_METHOD.version}</SectionTitle>
+      <Card className="p-6 text-base leading-relaxed">
+        <div className="rounded-2xl bg-white p-4 font-mono text-base">
+          Score = 100 × ({W.support} A*<sub>sup</sub> + {W.resistance} A*<sub>res</sub> + {W.reaction} R + {W.precision} P + {W.difficulty} D·A* + {W.consistency} C·A* + {W.coverage} V)
+        </div>
+        <ul className="mt-3 list-disc space-y-2 pl-5">
+          <li><b>A*</b>: support and resistance accuracy (validated ÷ validated + broken), weighted by each level's distance in σ and shrunk toward {T.prior * 100} % with k = {T.priorK} so that a few lucky levels cannot score high.</li>
+          <li><b>R</b> reaction strength and <b>P</b> placement precision, averaged over every eligible test (a broken level earns 0).</li>
+          <li><b>D</b> difficulty and <b>C</b> consistency only count in proportion to accuracy.</li>
+          <li><b>V</b> level coverage = tested ÷ published. Publishing far, unrealistic levels that are never reached lowers it.</li>
+          <li>Levels closer than {T.trivialZ} σ to the reference are trivial and excluded. Repeating the same level on the same market is discounted (weight ÷ cluster size).</li>
+          <li>The score becomes <b>official</b> after {T.officialMinTests} eligible tests over at least {T.officialMinPredictions} predictions. It is separate from the PolyAlpha Score, so Simple and Pro traders stay comparable.</li>
+        </ul>
+      </Card>
+
+      <SectionTitle action={<MockBadge />}>Backtest before activation</SectionTitle>
+      <Card className="p-3">
+        <p className="px-3 pb-3 pt-2 text-base text-muted">Random levels (no skill) placed on historical data. A version is activated only if random levels stay below {BACKTEST_LIMITS.maxBaselineAccuracy * 100} % accuracy and a {BACKTEST_LIMITS.maxRandomScore}/100 Technical Score.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {backtests.map(({ m, r }) => (
+            <div key={m.symbol} className="rounded-2xl bg-white px-4 py-3" data-testid={`backtest-${m.symbol}`}>
+              <div className="text-sm font-semibold text-muted">{m.symbol} · {r.validated + r.broken} tests</div>
+              <div className="num mt-1 text-[26px] font-bold">{formatNumber(r.baselineAccuracy * 100, 0)} %</div>
+              <div className="text-sm text-muted">random score {formatNumber(r.randomScore, 1)} · {r.passed ? '✓ passed' : '✕ failed'}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   )
 }

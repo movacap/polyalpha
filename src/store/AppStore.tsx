@@ -8,7 +8,7 @@ import { CURRENT_USER_ID, TRADERS, getTrader } from '../data/traders'
 import { evaluate } from '../lib/evaluations'
 import { roundTo, setLocale } from '../lib/format'
 import { mulberry32 } from '../lib/rng'
-import { computeTraderStats, type TraderStats } from '../lib/stats'
+import { computeTraderStats, filterPredictions, type BoardFilter, type TraderStats } from '../lib/stats'
 import type { Prediction, TimeframeId } from '../types'
 
 export interface AppNotification {
@@ -288,11 +288,12 @@ export function useTraderPredictions(traderId: string) {
 }
 
 const statsCache = new Map<string, { len: number; stats: TraderStats }>()
-export function getStatsFor(traderId: string, preds: Prediction[]): TraderStats {
-  const hit = statsCache.get(traderId)
+export function getStatsFor(traderId: string, preds: Prediction[], cacheKey = ''): TraderStats {
+  const key = `${traderId}|${cacheKey}`
+  const hit = statsCache.get(key)
   if (hit && hit.len === preds.length) return hit.stats
   const stats = computeTraderStats(preds, (p) => evaluate(p))
-  statsCache.set(traderId, { len: preds.length, stats })
+  statsCache.set(key, { len: preds.length, stats })
   return stats
 }
 
@@ -307,15 +308,60 @@ export interface LeaderboardRow {
   stats: TraderStats
 }
 
-export function useLeaderboard(): LeaderboardRow[] {
+export type RankMetric = 'score' | 'technical' | 'direction' | 'target' | 'support' | 'resistance' | 'r1' | 'r2' | 'r3' | 's1' | 's2' | 's3'
+
+export const RANK_METRICS: { id: RankMetric; label: string }[] = [
+  { id: 'score', label: 'PolyAlpha Score' },
+  { id: 'technical', label: 'Technical Score' },
+  { id: 'direction', label: 'Direction accuracy' },
+  { id: 'target', label: 'Target achievement' },
+  { id: 'support', label: 'Support accuracy' },
+  { id: 'resistance', label: 'Resistance accuracy' },
+  { id: 'r3', label: 'R3 accuracy' },
+  { id: 'r2', label: 'R2 accuracy' },
+  { id: 'r1', label: 'R1 accuracy' },
+  { id: 's1', label: 'S1 accuracy' },
+  { id: 's2', label: 'S2 accuracy' },
+  { id: 's3', label: 'S3 accuracy' },
+]
+
+/** The value of a ranking metric: a score (0–100) or a rate (0–1); null when there is nothing to measure. */
+export function metricValue(s: TraderStats, m: RankMetric): number | null {
+  const t = s.technical
+  switch (m) {
+    case 'score': return s.breakdown.score
+    case 'technical': return t.eligibleTests ? t.score : null
+    case 'direction': return s.breakdown.resolved ? s.breakdown.directionRate : null
+    case 'target': return s.breakdown.resolved ? s.breakdown.targetRate : null
+    case 'support': return t.supportAccuracy
+    case 'resistance': return t.resistanceAccuracy
+    default: return t.perLevel.find((l) => l.key === m)?.accuracy ?? null
+  }
+}
+/** Whether a trader's value for the metric is still provisional (small sample). */
+export function metricProvisional(s: TraderStats, m: RankMetric): boolean {
+  if (m === 'score' || m === 'direction' || m === 'target') return s.breakdown.provisional
+  if (m === 'technical' || m === 'support' || m === 'resistance') return s.technical.provisional
+  return (s.technical.perLevel.find((l) => l.key === m)?.validated ?? 0) + (s.technical.perLevel.find((l) => l.key === m)?.broken ?? 0) < 5
+}
+
+export function useLeaderboard(metric: RankMetric = 'score', filter: BoardFilter = {}): LeaderboardRow[] {
   const { allPredictions } = useApp()
+  const fkey = JSON.stringify(filter)
   return useMemo(() => {
+    const f: BoardFilter = JSON.parse(fkey)
+    const filtered = fkey === '{}' ? allPredictions : filterPredictions(allPredictions, f)
     const ids = [...TRADERS.map((t) => t.id), CURRENT_USER_ID]
-    const rows = ids.map((id) => ({ traderId: id, stats: getStatsFor(id, allPredictions.filter((p) => p.authorId === id)) }))
+    const rows = ids.map((id) => ({ traderId: id, stats: getStatsFor(id, filtered.filter((p) => p.authorId === id), fkey) }))
     rows.sort((a, b) => {
-      if (a.stats.breakdown.provisional !== b.stats.breakdown.provisional) return a.stats.breakdown.provisional ? 1 : -1
-      return b.stats.breakdown.score - a.stats.breakdown.score
+      const va = metricValue(a.stats, metric)
+      const vb = metricValue(b.stats, metric)
+      if ((va == null) !== (vb == null)) return va == null ? 1 : -1
+      const pa = metricProvisional(a.stats, metric)
+      const pb = metricProvisional(b.stats, metric)
+      if (pa !== pb) return pa ? 1 : -1
+      return (vb ?? 0) - (va ?? 0)
     })
     return rows.map((r, i) => ({ ...r, rank: i + 1 }))
-  }, [allPredictions])
+  }, [allPredictions, metric, fkey])
 }

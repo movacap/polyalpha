@@ -17,6 +17,9 @@ function pseudoFingerprint(seed: string) {
   return s
 }
 
+/** Mock only: how well a trader places supports and resistances (0–0.9). */
+const levelSkill = (t: TraderProfileSeed) => Math.max(0, Math.min(0.9, (t.skill - 0.5) * 3.5 + (hashString(t.handle) % 10) / 40 - 0.1))
+
 function generateFor(t: TraderProfileSeed): Prediction[] {
   const rand = mulberry32(hashString(t.id))
   const markets = MARKETS.filter((m) => t.specialties.includes(m.assetClass))
@@ -48,14 +51,30 @@ function generateFor(t: TraderProfileSeed): Prediction[] {
     let targetLevel: LevelKey | null = null
     if (pro) {
       // Pro: the target IS one of the trader's levels (R1–R3 for BUY, S1–S3 for SELL).
-      const n = 1 + Math.floor(rand() * 3)
+      // Mock: careful analysts more often target their first level.
+      const n = rand() < levelSkill(t) * 0.6 ? 1 : 1 + Math.floor(rand() * 3)
       const step = move / n
       const side = direction === 'BUY' ? 'r' : 's'
       targetLevel = `${side}${n}` as LevelKey
+      // Mock "chart reading" skill: a skilled analyst's protective levels (supports on a
+      // BUY, resistances on a SELL) sit closer to the real turning point of the period.
+      let protectStep = step
+      const end = Math.min(expiresAt, MOCK_NOW)
+      if (end > publishedAt + 3 * HOUR && rand() < levelSkill(t)) {
+        let extreme = ref
+        for (let x = publishedAt + HOUR; x <= end; x += HOUR) {
+          const v = priceAt(m.symbol, x)
+          extreme = direction === 'BUY' ? Math.min(extreme, v) : Math.max(extreme, v)
+        }
+        // The closest protective level sits on the turning point (within a small error).
+        const dist = (Math.abs(extreme - ref) / ref) * (0.97 + rand() * 0.06)
+        if (dist > 0.001 && dist * 3 < 0.9) protectStep = dist
+      }
       for (const k of LEVEL_KEYS) {
         if (k === targetLevel || rand() < 0.75) {
           const i = Number(k[1])
-          levels[k] = roundTo(k.startsWith('r') ? ref * (1 + step * i) : ref * (1 - step * i), m.decimals)
+          const sideStep = k[0] === side ? step : protectStep
+          levels[k] = roundTo(k.startsWith('r') ? ref * (1 + sideStep * i) : ref * (1 - sideStep * i), m.decimals)
         }
       }
       target = levels[targetLevel] as number
