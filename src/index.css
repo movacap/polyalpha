@@ -11,7 +11,10 @@
   --color-ink: #0b1220;
   --color-muted: #6b7280;
   --color-line: #e8eaee;
-  --color-canvas: #f6f7f9;
+  --color-canvas: #ffffff;
+  --color-card: #f2f3f4;
+  --color-res: #059669;
+  --color-sup: #dc2626;
 }
 
 html, body, #root { min-height: 100%; }
@@ -23,7 +26,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-.num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.num { font-variant-numeric: tabular-nums; letter-spacing: normal; }
+/* YooSet type scale for figures */
+.price-main { font-size: 40px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: normal; }
+.price-secondary { font-size: 30px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: normal; }
 
 /* Range slider — large thumb, easy on touch. */
 input[type="range"].pa-range {

@@ -33,28 +33,28 @@ export default function Feed() {
     <div>
       <PageHeader title="Feed" subtitle="Real-time predictions from the traders you follow" right={<MockBadge />} />
       {subs.length > 0 && (
-        <div className="-mx-4 mb-4 flex gap-3 overflow-x-auto px-4">
+        <div className="-mx-4 mb-6 flex gap-4 overflow-x-auto px-4">
           {subs.map((id) => {
             const t = getTrader(id)
             if (!t) return null
             return (
               <Link key={id} to={`/t/${t.handle}`} className="flex w-16 shrink-0 flex-col items-center gap-1">
                 <Avatar name={t.displayName} color={t.avatarColor} ai={t.kind === 'ai'} size={52} />
-                <span className="w-full truncate text-center text-[11px] font-medium">{t.displayName.split(' ')[0]}</span>
+                <span className="w-full truncate text-center text-sm font-medium">{t.displayName.split(' ')[0]}</span>
               </Link>
             )
           })}
         </div>
       )}
       {!state.settings.push && (
-        <Card className="mb-4 flex items-center gap-3 p-4">
+        <Card className="mb-6 flex items-center gap-4 p-5">
           <span className="text-2xl">🔔</span>
-          <div className="flex-1 text-sm"><b>Turn on push notifications</b><br /><span className="text-muted">New predictions, targets, levels and results.</span></div>
+          <div className="flex-1 text-base"><b>Turn on push notifications</b><br /><span className="text-muted">New predictions, targets, levels and results.</span></div>
           <Button size="sm" onClick={enablePush}>Enable</Button>
         </Card>
       )}
       <Segmented label="Feed" value={tab} onChange={setTab} options={[{ id: 'new', label: 'Live predictions' }, { id: 'results', label: 'Results' }]} />
-      <div className="mt-4 space-y-3">
+      <div className="mt-6 space-y-4">
         {subs.length === 0 ? (
           <Empty title="You don't follow anyone yet">
             <Link to="/traders" className="font-semibold text-buy">Find traders on the marketplace</Link>

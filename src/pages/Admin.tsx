@@ -15,17 +15,17 @@ type Tab = (typeof TABS)[number]
 
 function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-3xl border border-line bg-white">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-muted">
+    <div className="overflow-x-auto rounded-3xl bg-card p-2">
+      <table className="w-full min-w-[640px] overflow-hidden rounded-2xl bg-white text-left text-base">
+        <thead className="border-b-2 border-card text-sm uppercase tracking-wide text-muted">
           <tr>{head.map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-line">{children}</tbody>
+        <tbody className="divide-y-2 divide-card">{children}</tbody>
       </table>
     </div>
   )
 }
-const Td = ({ children, className }: { children: React.ReactNode; className?: string }) => <td className={cx('px-4 py-3', className)}>{children}</td>
+const Td = ({ children, className }: { children: React.ReactNode; className?: string }) => <td className={cx('px-4 py-4', className)}>{children}</td>
 
 export default function Admin() {
   const [tab, setTab] = useState<Tab>('Overview')
@@ -52,19 +52,19 @@ export default function Admin() {
   return (
     <div>
       <PageHeader title="Admin" subtitle="Moderation, revenue and platform health" back="/profile" right={<MockBadge />} />
-      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
+      <div className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
         {TABS.map((t) => (
           <Chip key={t} active={tab === t} onClick={() => setTab(t)}>
             {t}
-            {t === 'Reports' && openReports > 0 && <span className="ml-1.5 rounded-full bg-sell px-1.5 text-[11px] text-white">{openReports}</span>}
-            {t === 'Manipulation' && openFlags > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-[11px] text-white">{openFlags}</span>}
+            {t === 'Reports' && openReports > 0 && <span className="ml-1.5 rounded-full bg-sell px-1.5 text-xs text-white">{openReports}</span>}
+            {t === 'Manipulation' && openFlags > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-xs text-white">{openFlags}</span>}
           </Chip>
         ))}
       </div>
 
       {tab === 'Overview' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
             <Stat label="Users" value={formatNumber(users.length + 18240)} sub="+4,2 % this week" />
             <Stat label="Active subscriptions" value={formatNumber(totalSubs)} />
             <Stat label="Gross MRR" value={formatPrice(mrr, 0)} />
@@ -74,16 +74,16 @@ export default function Admin() {
             <Stat label="Open reports" value={formatNumber(openReports)} />
             <Stat label="Manipulation alerts" value={formatNumber(openFlags)} />
           </div>
-          <Card className="p-5">
-            <div className="mb-3 font-semibold">Gross subscription revenue · 12 months</div>
+          <Card className="p-3"><div className="rounded-2xl bg-white p-5">
+            <div className="mb-3 text-lg font-semibold">Gross subscription revenue · 12 months</div>
             <Bars data={REVENUE_HISTORY.map((r) => ({ label: r.month, value: r.gross }))} format={(v) => formatPrice(v, 0)} height={180} />
-          </Card>
+          </div></Card>
         </div>
       )}
 
       {tab === 'Users' && (
         <>
-          <input aria-label="Search users" placeholder="Search by handle" value={q} onChange={(e) => setQ(e.target.value)} className="mb-3 h-12 w-full rounded-2xl border border-line bg-white px-4" />
+          <input aria-label="Search users" placeholder="Search by handle" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 h-14 w-full rounded-2xl border-2 border-card bg-card px-5 text-lg outline-none focus:border-ink focus:bg-white" />
           <Table head={['User', 'Role', 'Country', 'Joined', 'Status', '']}>
             {users.filter((u) => u.handle.includes(q.toLowerCase())).map((u) => (
               <tr key={u.id}>
@@ -163,7 +163,7 @@ export default function Admin() {
 
       {tab === 'Revenue' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
             <Stat label="Gross (this month)" value={formatPrice(last.gross, 0)} />
             <Stat label="Paid to traders (80 %)" value={formatPrice(last.gross * REVENUE_SPLIT.trader, 0)} />
             <Stat label="PolyAlpha (20 %)" value={formatPrice(last.gross * REVENUE_SPLIT.platform, 0)} />
@@ -186,10 +186,10 @@ export default function Admin() {
       {tab === 'Reports' && (
         <div className="space-y-3">
           {state.reports.map((r) => (
-            <Card key={r.id} className="flex flex-wrap items-center gap-3 p-4">
+            <Card key={r.id} className="flex flex-wrap items-center gap-4 p-5">
               <div className="min-w-0 flex-1">
-                <div className="font-semibold">{r.reason}</div>
-                <div className="text-sm text-muted">
+                <div className="text-lg font-semibold">{r.reason}</div>
+                <div className="text-base text-muted">
                   {r.targetType} · <Link className="underline" to={r.targetType === 'trader' ? `/t/${getTrader(r.targetId)?.handle}` : `/p/${r.targetId}`}>{r.targetType === 'trader' ? getTrader(r.targetId)?.displayName : r.targetId}</Link> · by {r.reporter} · {timeAgo(r.createdAt)}
                 </div>
               </div>
@@ -211,13 +211,13 @@ export default function Admin() {
           {state.flags.map((f) => {
             const t = getTrader(f.traderId)
             return (
-              <Card key={f.id} className="p-4">
+              <Card key={f.id} className="p-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={cx('rounded-full px-2 py-0.5 text-xs font-bold uppercase', f.severity === 'high' ? 'bg-sell-soft text-sell' : f.severity === 'medium' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600')}>{f.severity}</span>
                   <span className="font-semibold">{FLAG_LABELS[f.kind]}</span>
                   <span className="text-sm text-muted">· {t?.displayName} · {timeAgo(f.detectedAt)}</span>
                 </div>
-                <p className="mt-2 text-sm">{f.detail}</p>
+                <p className="mt-3 rounded-2xl bg-white p-4 text-base">{f.detail}</p>
                 {f.status === 'open' ? (
                   <div className="mt-3 flex gap-2">
                     <Button size="sm" variant="danger" onClick={() => dispatch({ type: 'flag_status', id: f.id, status: 'confirmed' })}>Confirm & penalize</Button>

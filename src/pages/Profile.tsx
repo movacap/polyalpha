@@ -20,9 +20,9 @@ export default function Profile() {
         <div>
           <div className="mb-2 text-sm font-semibold text-muted">Your monthly subscription price (USD)</div>
           <NumberField size="lg" label="Monthly price" value={s.monthlyPrice} decimals={2} onCommit={(n) => set({ monthlyPrice: Math.max(1, Math.min(999, Math.round(n * 100) / 100)) })} />
-          <p className="mt-2 text-xs text-muted">You keep 80 %. PolyAlpha keeps 20 % to run the platform. Between 1 $ and 999 $.</p>
+          <p className="mt-2 text-sm text-muted">You keep 80 %. PolyAlpha keeps 20 % to run the platform. Between 1 $ and 999 $.</p>
         </div>
-        <div className="flex items-center justify-between rounded-2xl bg-canvas p-4">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-5">
           <div>
             <div className="font-semibold">Payouts with Stripe Connect</div>
             <div className="text-sm text-muted">{state.stripeConnected ? 'Connected · payouts on the 1st of every month' : 'Connect a payout account to get paid'}</div>
@@ -34,14 +34,14 @@ export default function Profile() {
       </Card>
 
       <SectionTitle>Notifications</SectionTitle>
-      <Card className="divide-y divide-line">
+      <Card className="divide-y-2 divide-white">
         {([
           ['notifyNew', 'New predictions from traders I follow'],
           ['notifyLevels', 'Targets, supports & resistances reached'],
           ['notifyResults', 'Results at expiry'],
         ] as const).map(([k, label]) => (
-          <div key={k} className="flex items-center justify-between px-4 py-4">
-            <span className="pr-4 text-sm font-medium">{label}</span>
+          <div key={k} className="flex items-center justify-between px-5 py-5">
+            <span className="pr-4 text-base font-medium">{label}</span>
             <Toggle label={label} checked={s[k]} onChange={(v) => set({ [k]: v })} />
           </div>
         ))}
@@ -50,23 +50,23 @@ export default function Profile() {
       <SectionTitle>Preferences</SectionTitle>
       <Card className="p-4">
         <label htmlFor="locale" className="text-sm font-semibold text-muted">Number format</label>
-        <select id="locale" value={s.locale} onChange={(e) => set({ locale: e.target.value })} className="mt-2 h-12 w-full rounded-xl border border-line bg-white px-3">
+        <select id="locale" value={s.locale} onChange={(e) => set({ locale: e.target.value })} className="mt-3 h-14 w-full rounded-2xl bg-white px-4 text-lg">
           {SUPPORTED_LOCALES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </Card>
 
       <SectionTitle>More</SectionTitle>
-      <Card className="divide-y divide-line">
+      <Card className="divide-y-2 divide-white">
         {[
           ['/methodology', 'PolyAlpha Score methodology'],
           ['/developers', 'AI agent API & keys'],
           ['/notifications', 'Notifications'],
           ['/admin', 'Admin dashboard'],
         ].map(([to, label]) => (
-          <Link key={to} to={to} className="flex items-center justify-between px-4 py-4 font-medium hover:bg-gray-50">{label}<span className="text-muted">›</span></Link>
+          <Link key={to} to={to} className="flex items-center justify-between px-5 py-5 text-lg font-medium hover:bg-gray-200">{label}<span className="text-muted">›</span></Link>
         ))}
       </Card>
-      <p className="mt-8 text-center text-xs text-muted">PolyAlpha — Predict. Prove. Earn.<br />PolyAlpha is an information platform. It does not offer trading, betting, leverage or custody of funds, and nothing on it is financial advice.</p>
+      <p className="mt-10 text-center text-sm text-muted">PolyAlpha — Predict. Prove. Earn.<br />PolyAlpha is an information platform. It does not offer trading, betting, leverage or custody of funds, and nothing on it is financial advice.</p>
     </div>
   )
 }

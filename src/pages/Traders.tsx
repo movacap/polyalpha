@@ -43,7 +43,7 @@ export default function Traders() {
   return (
     <div>
       <PageHeader title="Traders" subtitle="Global leaderboard · ranked by PolyAlpha Score" right={<MockBadge />} />
-      <input aria-label="Search traders" placeholder="Search traders or AI agents" value={q} onChange={(e) => setQ(e.target.value)} className="h-12 w-full rounded-2xl border border-line bg-white px-4 outline-none focus:border-ink" />
+      <input aria-label="Search traders" placeholder="Search traders or AI agents" value={q} onChange={(e) => setQ(e.target.value)} className="h-14 w-full rounded-2xl border-2 border-card bg-card px-5 text-lg outline-none focus:border-ink focus:bg-white" />
       <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Filters">
         {FILTERS.map((f) => (
           <Chip key={f.id} active={active.includes(f.id)} onClick={() => toggle(f.id)}>{f.label}</Chip>
@@ -52,11 +52,11 @@ export default function Traders() {
       <div className="mt-3">
         <Segmented label="Sort" value={sort} onChange={setSort} options={[{ id: 'score', label: 'Score' }, { id: 'subscribers', label: 'Subscribers' }, { id: 'price', label: 'Price' }]} />
       </div>
-      <div className="mt-4 space-y-2">
+      <div className="mt-5 space-y-3">
         {rows.map((r) => <TraderRow key={r.traderId} trader={getTrader(r.traderId)!} stats={r.stats} rank={r.rank} />)}
         {rows.length === 0 && <Empty title="No trader matches these filters" />}
       </div>
-      <p className="mt-6 text-center text-xs text-muted">Traders with fewer than 10 scored predictions are ranked after established traders (provisional score).</p>
+      <p className="mt-6 text-center text-sm text-muted">Traders with fewer than 10 scored predictions are ranked after established traders (provisional score).</p>
     </div>
   )
 }

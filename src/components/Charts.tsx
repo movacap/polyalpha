@@ -71,7 +71,7 @@ export function Bars({ data, height = 140, format = (v: number) => String(v), co
       {data.map((d) => (
         <div key={d.label} className="group flex flex-1 flex-col items-center justify-end gap-1" title={`${d.label}: ${format(d.value)}`}>
           <div className="w-full rounded-t-md transition-opacity group-hover:opacity-80" style={{ height: `${(d.value / max) * (height - 22)}px`, background: color, minHeight: 2 }} />
-          <div className="text-[10px] text-muted">{d.label.slice(5)}</div>
+          <div className="text-xs text-muted">{d.label.slice(5)}</div>
         </div>
       ))}
     </div>
@@ -80,18 +80,18 @@ export function Bars({ data, height = 140, format = (v: number) => String(v), co
 
 export function RateBar({ label, count, direction, target }: { label: string; count: number; direction: number; target: number }) {
   return (
-    <div className="py-3">
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <span className="font-semibold">{label}</span>
-        <span className="text-xs text-muted num">{count} resolved</span>
+    <div className="py-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <span className="text-lg font-semibold">{label}</span>
+        <span className="text-sm text-muted num">{count} resolved</span>
       </div>
-      <div className="grid grid-cols-[88px_1fr_52px] items-center gap-2 text-xs">
+      <div className="grid grid-cols-[96px_1fr_64px] items-center gap-3 text-sm">
         <span className="text-muted">Direction</span>
-        <div className="h-2 rounded-full bg-gray-100"><div className="h-2 rounded-full bg-buy" style={{ width: `${direction * 100}%` }} /></div>
-        <span className="num text-right font-semibold">{Math.round(direction * 100)} %</span>
+        <div className="h-2.5 rounded-full bg-gray-200"><div className="h-2.5 rounded-full bg-buy" style={{ width: `${direction * 100}%` }} /></div>
+        <span className="num text-right text-base font-semibold">{Math.round(direction * 100)} %</span>
         <span className="text-muted">Target hit</span>
-        <div className="h-2 rounded-full bg-gray-100"><div className="h-2 rounded-full bg-ink" style={{ width: `${target * 100}%` }} /></div>
-        <span className="num text-right font-semibold">{Math.round(target * 100)} %</span>
+        <div className="h-2.5 rounded-full bg-gray-200"><div className="h-2.5 rounded-full bg-gray-500" style={{ width: `${target * 100}%` }} /></div>
+        <span className="num text-right text-base font-semibold">{Math.round(target * 100)} %</span>
       </div>
     </div>
   )

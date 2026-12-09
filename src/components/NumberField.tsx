@@ -16,16 +16,16 @@ export function NumberField({ value, decimals, onCommit, label, size = 'xl', pre
     if (n != null) onCommit(n)
   }
   return (
-    <div className={cx('flex items-baseline gap-3 rounded-2xl border-2 bg-white px-4 transition-colors focus-within:border-ink', tone === 'buy' ? 'border-emerald-100' : tone === 'sell' ? 'border-red-100' : 'border-line', size === 'xl' ? 'py-3' : 'py-2')}>
+    <div className={cx('flex items-baseline gap-2 rounded-2xl border-2 bg-white px-4 transition-colors focus-within:border-ink', tone === 'buy' ? 'border-emerald-100' : tone === 'sell' ? 'border-red-100' : 'border-white', size === 'xl' ? 'py-4' : 'py-3')}>
       {prefix && <span className="text-2xl font-semibold text-muted">{prefix}</span>}
       <input
         aria-label={label}
         inputMode="decimal"
-        className={cx('num min-w-0 flex-1 bg-transparent font-bold tracking-tight outline-none', size === 'xl' ? 'text-4xl sm:text-5xl' : 'text-2xl')}
+        className={cx('min-w-0 flex-1 bg-transparent outline-none', size === 'xl' ? 'price-main' : 'price-secondary', tone === 'buy' && 'text-buy', tone === 'sell' && 'text-sell')}
         value={draft ?? formatInput(value, decimals)}
         onFocus={(e) => {
           setDraft(formatInput(value, decimals))
-          requestAnimationFrame(() => e.target.select())
+          e.target.select()
         }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

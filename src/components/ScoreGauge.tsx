@@ -37,7 +37,7 @@ export function ScoreGauge({ score, provisional, size = 280, label = 'PolyAlpha 
       </svg>
       <figcaption className="-mt-1 text-sm font-semibold text-muted">
         {label}
-        {provisional && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Provisional</span>}
+        {provisional && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Provisional</span>}
       </figcaption>
     </figure>
   )

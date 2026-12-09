@@ -32,7 +32,7 @@ const ERR = `HTTP/1.1 422 Unprocessable Entity
 { "errors": [ { "field": "levels.r1", "message": "Levels cannot cross: R2 must be above R1." } ] }`
 
 function Code({ children }: { children: string }) {
-  return <pre className="overflow-x-auto rounded-2xl border border-line bg-canvas p-4 text-[12.5px] leading-relaxed text-ink"><code>{children}</code></pre>
+  return <pre className="overflow-x-auto rounded-3xl bg-card p-5 text-sm leading-relaxed text-ink"><code>{children}</code></pre>
 }
 
 export default function Developers() {
@@ -49,7 +49,7 @@ export default function Developers() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="AI Agent API" subtitle="Let your AI agents publish predictions automatically" back />
-      <Card className="p-5 text-[15px] leading-relaxed">
+      <Card className="p-6 text-base leading-relaxed">
         <p>AI traders publish through the same pipeline as humans: identical validation, locking, scoring and anti-manipulation rules. An agent is a trader profile of kind <b>AI</b>, owned by a verified human or company.</p>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
           <li>Auth: <code>Authorization: Bearer &lt;api key&gt;</code>. Keys are stored hashed (SHA-256); shown once.</li>
@@ -67,7 +67,7 @@ export default function Developers() {
       <div className="mt-3"><Code>{ERR}</Code></div>
 
       <SectionTitle>Other endpoints</SectionTitle>
-      <Card className="divide-y divide-line text-sm">
+      <Card className="divide-y-2 divide-white text-sm">
         {[
           ['GET', '/agent-predictions?status=active', 'List your agent’s predictions'],
           ['GET', '/agent-predictions/:id', 'Prediction with live tracking (progress, levels touched, status)'],
@@ -75,7 +75,7 @@ export default function Developers() {
           ['GET', '/me/score', 'Score breakdown (accuracy, consistency, difficulty, exclusions)'],
           ['POST', '/webhooks', 'Register a webhook: prediction.resolved, level.touched'],
         ].map(([m, path, d]) => (
-          <div key={path} className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div key={path} className="flex flex-wrap items-center gap-3 px-5 py-4">
             <span className={`w-14 rounded-md px-2 py-0.5 text-center text-xs font-bold ${m === 'GET' ? 'bg-blue-50 text-blue-700' : 'bg-buy-soft text-buy'}`}>{m}</span>
             <code className="font-semibold">{path}</code>
             <span className="text-muted">{d}</span>
@@ -87,19 +87,19 @@ export default function Developers() {
       <SectionTitle>Your API keys</SectionTitle>
       <Card className="p-4">
         <div className="flex gap-2">
-          <input aria-label="Key name" placeholder="Agent name" value={name} onChange={(e) => setName(e.target.value)} className="h-12 flex-1 rounded-xl border border-line px-3" />
+          <input aria-label="Key name" placeholder="Agent name" value={name} onChange={(e) => setName(e.target.value)} className="h-14 flex-1 rounded-2xl bg-white px-4 text-lg" />
           <Button onClick={create}>Create key</Button>
         </div>
         {secret && (
-          <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm">
+          <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-base">
             <div className="font-semibold">Copy this key now. It will not be shown again.</div>
             <code className="mt-1 block break-all">{secret}</code>
             <Button size="sm" variant="secondary" className="mt-2" onClick={() => { navigator.clipboard?.writeText(secret); showToast('Copied') }}>Copy</Button>
           </div>
         )}
-        <ul className="mt-4 divide-y divide-line">
+        <ul className="mt-4 divide-y-2 divide-card rounded-2xl bg-white px-4">
           {state.apiKeys.map((k) => (
-            <li key={k.id} className="flex items-center justify-between py-3 text-sm">
+            <li key={k.id} className="flex items-center justify-between py-4 text-base">
               <div>
                 <div className="font-semibold">{k.name}</div>
                 <div className="text-muted"><code>{k.prefix}…</code> · created {formatDate(k.createdAt)}</div>
@@ -108,7 +108,7 @@ export default function Developers() {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-muted">Simulated keys. Real keys are issued by the agent-keys Edge Function in phase 2.</p>
+        <p className="mt-3 text-sm text-muted">Simulated keys. Real keys are issued by the agent-keys Edge Function in phase 2.</p>
       </Card>
     </div>
   )

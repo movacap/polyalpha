@@ -116,8 +116,8 @@ export default function CreatePrediction() {
             <span className="text-lg font-bold">{market.name}</span>
             <DirectionPill direction={published.direction} />
           </div>
-          <div className="num mt-2 text-3xl font-bold">{formatMarketPrice(market, published.targetPrice)}</div>
-          <div className="mt-3 break-all rounded-xl bg-canvas p-3 font-mono text-[11px] text-muted">SHA-256 {published.fingerprint}</div>
+          <div className="price-main mt-3 rounded-2xl bg-white px-5 py-4">{formatMarketPrice(market, published.targetPrice)}</div>
+          <div className="mt-3 break-all rounded-2xl bg-white p-4 font-mono text-sm text-muted">SHA-256 {published.fingerprint}</div>
         </Card>
         <div className="mt-6 space-y-3">
           <Button size="xl" onClick={() => navigate(`/p/${published.id}`)}>Track this prediction</Button>
@@ -133,26 +133,26 @@ export default function CreatePrediction() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-xl flex-col px-4 pb-8">
-      <header className="sticky top-0 z-20 -mx-4 bg-canvas/90 px-4 pb-3 pt-4 backdrop-blur">
+      <header className="sticky top-0 z-20 -mx-4 bg-white/90 px-4 pb-3 pt-4 backdrop-blur">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-xl">‹</button>
+          <button type="button" onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-xl">‹</button>
           <div className="flex-1">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">Step {step} of 5 · {STEPS[step - 1]}</div>
+            <div className="text-sm font-semibold uppercase tracking-wide text-muted">Step {step} of 5 · {STEPS[step - 1]}</div>
             <div className="mt-2 flex gap-1.5" aria-hidden>
               {STEPS.map((_, i) => (
                 <span key={i} className={cx('h-1.5 flex-1 rounded-full', i < step ? 'bg-ink' : 'bg-gray-200')} />
               ))}
             </div>
           </div>
-          <Link to="/" aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-lg">✕</Link>
+          <Link to="/" aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-lg">✕</Link>
         </div>
       </header>
 
-      <h1 className="mb-5 mt-4 text-3xl font-bold tracking-tight">{QUESTIONS[step - 1]}</h1>
+      <h1 className="mb-6 mt-4 text-3xl font-bold tracking-tight">{QUESTIONS[step - 1]}</h1>
 
       {step === 1 && (
         <section className="space-y-3">
-          <input aria-label="Search markets" placeholder="Search Bitcoin, Gold, Apple…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-14 w-full rounded-2xl border border-line bg-white px-4 text-lg outline-none focus:border-ink" />
+          <input aria-label="Search markets" placeholder="Search Bitcoin, Gold, Apple…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-16 w-full rounded-2xl border-2 border-card bg-card px-5 text-lg outline-none focus:border-ink focus:bg-white" />
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             <Chip active={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
             {ASSET_CLASSES.map((a) => (
@@ -169,16 +169,16 @@ export default function CreatePrediction() {
 
       {step === 2 && market && (
         <section className="flex flex-col">
-          <Card className="p-5">
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold text-muted">{market.name} · current price</div>
+          <Card className="p-3">
+            <div className="flex items-center justify-between px-2 pb-2 pt-1">
+              <div className="text-sm font-medium text-muted">{market.name} · current price</div>
               <MockBadge />
             </div>
-            <div className="mt-2">
-              <BigPrice price={formatMarketPrice(market, getLivePrice(market.symbol))} pct={getLiveChange(market.symbol)} size="2xl" />
+            <div className="rounded-2xl bg-white px-5 py-5">
+              <BigPrice price={formatMarketPrice(market, getLivePrice(market.symbol))} pct={getLiveChange(market.symbol)} />
             </div>
           </Card>
-          <div className="mt-6 grid grid-cols-1 gap-4">
+          <div className="mt-8 grid grid-cols-1 gap-4">
             <button type="button" onClick={() => chooseDirection('BUY')} className={cx('min-h-[150px] rounded-3xl bg-buy text-white transition-transform active:scale-[0.99]', direction === 'BUY' && 'ring-4 ring-emerald-200')}>
               <div className="text-4xl font-black tracking-tight">▲ BUY</div>
               <div className="mt-1 text-base font-medium opacity-90">I expect the price to rise</div>
@@ -188,19 +188,19 @@ export default function CreatePrediction() {
               <div className="mt-1 text-base font-medium opacity-90">I expect the price to fall</div>
             </button>
           </div>
-          <p className="mt-4 text-center text-xs text-muted">A prediction is not a trade. No money is placed on any asset.</p>
+          <p className="mt-5 text-center text-sm text-muted">A prediction is not a trade. No money is placed on any asset.</p>
         </section>
       )}
 
       {step === 3 && market && reference && direction && range && (
-        <section className="space-y-5">
+        <section className="space-y-6">
           <Segmented label="Mode" value={mode} onChange={changeMode} options={[{ id: 'simple', label: 'Simple' }, { id: 'pro', label: 'Pro' }]} />
-          <Card className="p-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-semibold text-muted">Reference price</span>
-              <span className="num font-bold">{formatMarketPrice(market, reference)}</span>
+          <Card className="p-3">
+            <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-4">
+              <span className="text-base font-medium text-muted">Reference price</span>
+              <span className="num text-xl font-bold">{formatMarketPrice(market, reference)}</span>
             </div>
-            <div className="mt-4 text-sm font-semibold text-muted">Target price</div>
+            <div className="mt-5 px-1 text-sm font-medium text-muted">Target price</div>
             <div className="mt-2">
               <NumberField
                 label="Target price"
@@ -208,28 +208,28 @@ export default function CreatePrediction() {
                 value={target}
                 decimals={market.decimals}
                 onCommit={(n) => setTarget(clampTarget(n, reference, direction, market.decimals))}
-                suffix={<span className={cx('num shrink-0 text-xl font-bold', targetPct >= 0 ? 'text-buy' : 'text-sell')} data-testid="target-pct">{formatPct(targetPct)}</span>}
+                suffix={<span className={cx('num shrink-0 text-[15px] font-semibold', targetPct >= 0 ? 'text-buy' : 'text-sell')} data-testid="target-pct">{formatPct(targetPct)}</span>}
               />
             </div>
             <Slider label="Target slider" value={target} min={range.min} max={range.max} step={stepFor(market.decimals)} color={direction === 'BUY' ? '#059669' : '#dc2626'} onChange={(n) => setTarget(clampTarget(n, reference, direction, market.decimals))} />
-            <div className="mt-2 text-xs font-semibold text-muted">Amplitude</div>
+            <div className="mt-4 px-1 text-sm font-medium text-muted">Amplitude</div>
             <div className="mt-2 flex flex-wrap gap-2">
               {AMPLITUDES.map((a) => (
-                <Chip key={a} active={customAmp == null && amplitude === a} onClick={() => changeAmplitude(a)}>{Math.round(a * 100)} %</Chip>
+                <Chip onCard key={a} active={customAmp == null && amplitude === a} onClick={() => changeAmplitude(a)}>{Math.round(a * 100)} %</Chip>
               ))}
-              <Chip active={customAmp != null} onClick={() => changeAmplitude(customAmp ?? 0.3, true)}>Custom</Chip>
+              <Chip onCard active={customAmp != null} onClick={() => changeAmplitude(customAmp ?? 0.3, true)}>Custom</Chip>
             </div>
             {customAmp != null && (
               <div className="mt-3 flex items-center gap-3">
-                <input aria-label="Custom amplitude in percent" type="number" min={1} max={500} value={Math.round(customAmp * 100)} onChange={(e) => changeAmplitude(Math.max(0.01, Math.min(5, Number(e.target.value) / 100)), true)} className="num h-12 w-28 rounded-xl border border-line px-3 text-lg font-bold" />
-                <span className="text-sm text-muted">% max range</span>
+                <input aria-label="Custom amplitude in percent" type="number" min={1} max={500} value={Math.round(customAmp * 100)} onChange={(e) => changeAmplitude(Math.max(0.01, Math.min(5, Number(e.target.value) / 100)), true)} className="num h-14 w-32 rounded-xl bg-white px-4 text-xl font-bold" />
+                <span className="text-base text-muted">% max range</span>
               </div>
             )}
           </Card>
           {mode === 'pro' && (
             <div>
-              <div className="mb-2 text-sm font-semibold text-muted">Supports & resistances (optional)</div>
-              <LevelLadder market={market} reference={reference} amplitude={amp} levels={levels} onChange={(l) => setLevels(normalizeLevels(l, reference, market.decimals))} />
+              <div className="mb-3 text-base font-semibold text-muted">Supports, resistances & target</div>
+              <LevelLadder market={market} reference={reference} amplitude={amp} levels={levels} target={target} direction={direction} onChange={(l) => setLevels(normalizeLevels(l, reference, market.decimals))} />
             </div>
           )}
           <Button size="xl" onClick={() => setStep(4)}>Continue</Button>
@@ -240,7 +240,7 @@ export default function CreatePrediction() {
         <section className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             {TIMEFRAMES.map((t) => (
-              <button key={t.id} type="button" onClick={() => setTimeframe(t.id)} aria-pressed={timeframe === t.id} className={cx('min-h-[76px] rounded-3xl border text-lg font-bold transition-colors', timeframe === t.id ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:bg-gray-50', t.id === 'custom' && 'col-span-2')}>
+              <button key={t.id} type="button" onClick={() => setTimeframe(t.id)} aria-pressed={timeframe === t.id} className={cx('min-h-[76px] rounded-3xl border text-lg font-bold transition-colors', timeframe === t.id ? 'border-ink bg-ink text-white' : 'border-card bg-card hover:bg-gray-200', t.id === 'custom' && 'col-span-2')}>
                 {t.label}
               </button>
             ))}
@@ -248,17 +248,17 @@ export default function CreatePrediction() {
           {timeframe === 'custom' && (
             <Card className="p-4">
               <label className="text-sm font-semibold text-muted" htmlFor="custom-date">Expiry date & time</label>
-              <input id="custom-date" type="datetime-local" value={customDate} min={toLocalInput(Date.now() + 3600000)} max={toLocalInput(Date.now() + 365 * 86400000)} onChange={(e) => setCustomDate(e.target.value)} className="mt-2 h-14 w-full rounded-2xl border border-line px-4 text-lg" />
+              <input id="custom-date" type="datetime-local" value={customDate} min={toLocalInput(Date.now() + 3600000)} max={toLocalInput(Date.now() + 365 * 86400000)} onChange={(e) => setCustomDate(e.target.value)} className="mt-3 h-16 w-full rounded-2xl bg-white px-5 text-lg" />
             </Card>
           )}
-          {expiresAt && <div className="text-center text-sm text-muted">Expires {formatDateTime(expiresAt)}</div>}
+          {expiresAt && <div className="text-center text-base text-muted">Expires {formatDateTime(expiresAt)}</div>}
           <Button size="xl" disabled={!expiresAt} onClick={() => setStep(5)}>Continue</Button>
         </section>
       )}
 
       {step === 5 && market && direction && reference && expiresAt && timeframe && (
         <section className="space-y-4">
-          <Card className="divide-y divide-line">
+          <Card className="p-3"><div className="divide-y-2 divide-card rounded-2xl bg-white">
             <Row label="Market" value={<span className="font-bold">{market.name}</span>} />
             <Row label="Direction" value={<DirectionPill direction={direction} className="text-sm" />} />
             <Row label="Reference price" value={formatMarketPrice(market, reference)} />
@@ -270,15 +270,15 @@ export default function CreatePrediction() {
               ))}
             <Row label="Timeframe" value={TIMEFRAMES.find((t) => t.id === timeframe)!.label} />
             <Row label="Expires" value={formatDateTime(expiresAt)} />
-          </Card>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          </div></Card>
+          <div className="rounded-3xl bg-amber-50 p-5 text-base text-amber-800">
             🔒 Once published, this prediction is <b>locked and timestamped</b>. It cannot be edited or deleted, and it stays in your public history whatever the outcome.
           </div>
           {(() => {
             const v = validatePrediction({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: target, levels: draftLevels, expiresAt })
             const all = [...errors, ...(v.ok ? [] : v.errors.map((e) => e.message))]
             return all.length ? (
-              <ul role="alert" className="space-y-1 rounded-2xl bg-sell-soft p-4 text-sm font-medium text-sell">
+              <ul role="alert" className="space-y-1 rounded-3xl bg-sell-soft p-5 text-base font-medium text-sell">
                 {[...new Set(all)].map((e) => <li key={e}>• {e}</li>)}
               </ul>
             ) : null
@@ -294,9 +294,9 @@ export default function CreatePrediction() {
 
 function Row({ label, value, big }: { label: string; value: React.ReactNode; big?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-      <span className="text-sm text-muted">{label}</span>
-      <span className={cx('num text-right font-semibold', big && 'text-2xl font-bold')}>{value}</span>
+    <div className="flex items-center justify-between gap-4 px-5 py-4">
+      <span className="text-base text-muted">{label}</span>
+      <span className={cx('num text-right text-lg font-semibold', big && 'price-secondary')}>{value}</span>
     </div>
   )
 }

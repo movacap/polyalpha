@@ -17,7 +17,7 @@ export function BottomNav() {
       <ul className="mx-auto grid max-w-xl grid-cols-4">
         {NAV.map((n) => (
           <li key={n.to}>
-            <NavLink to={n.to} end={n.to === '/'} className={({ isActive }) => cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold', isActive ? 'text-ink' : 'text-gray-400')}>
+            <NavLink to={n.to} end={n.to === '/'} className={({ isActive }) => cx('relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold', isActive ? 'text-ink' : 'text-gray-400')}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d={n.icon} />
               </svg>
