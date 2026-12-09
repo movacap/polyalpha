@@ -141,6 +141,7 @@ export interface PublishDraft {
   referencePrice: number
   targetPrice: number
   levels: Prediction['levels']
+  targetLevel: Prediction['targetLevel']
   expiresAt: string
   timeframe: TimeframeId
 }
@@ -244,13 +245,17 @@ export function AppProvider({ children, disableRealtime = false }: { children: R
 
   const publish = useCallback<Ctx['publish']>(async (draft) => {
     const now = new Date()
-    const input: PredictionInput = { ...draft }
+    // Pro mode: the target is the selected level's value, synchronized at the last moment.
+    const targetPrice = draft.mode === 'pro' && draft.targetLevel ? (draft.levels[draft.targetLevel] ?? NaN) : draft.targetPrice
+    const input: PredictionInput = { ...draft, targetPrice, targetLevel: draft.mode === 'pro' ? draft.targetLevel : null }
     const result = validatePrediction(input, now)
     if (!result.ok) return { ok: false, errors: result.errors.map((e) => e.message) }
     const publishedAt = now.toISOString()
     const fingerprint = await sha256Hex(canonicalPayload({ ...input, authorId: CURRENT_USER_ID, publishedAt }))
     const prediction: Prediction = Object.freeze({
       ...draft,
+      targetPrice,
+      targetLevel: input.targetLevel,
       levels: Object.freeze({ ...draft.levels }),
       id: `me-${now.getTime()}`,
       authorId: CURRENT_USER_ID,

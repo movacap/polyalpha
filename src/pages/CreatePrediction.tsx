@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { LevelKey, Levels } from '../../supabase/functions/_shared/validation'
-import { LEVEL_KEYS, validatePrediction } from '../../supabase/functions/_shared/validation'
-import { LevelLadder } from '../components/LevelLadder'
+import { LEVEL_KEYS, RESISTANCE_KEYS, SUPPORT_KEYS, validatePrediction } from '../../supabase/functions/_shared/validation'
+import { LevelLadder, TargetPicker } from '../components/LevelLadder'
 import { MarketRow } from '../components/MarketRow'
 import { NumberField, Slider } from '../components/NumberField'
 import { BigPrice, Button, Card, Chip, DirectionPill, MockBadge, Segmented, cx } from '../components/ui'
@@ -14,8 +14,12 @@ import { TIMEFRAMES } from '../lib/timeframes'
 import { useApp, useLiveTick } from '../store/AppStore'
 import type { AssetClass, Direction, Prediction, PredictionMode, TimeframeId } from '../types'
 
-const STEPS = ['Select market', 'BUY or SELL', 'Price target', 'Timeframe', 'Review & Publish'] as const
-const QUESTIONS = ['Which market?', 'Up or down?', 'Where will the price go?', 'By when?', 'Review & publish'] as const
+type StepId = 'market' | 'direction' | 'levels' | 'target' | 'timeframe' | 'review'
+const SIMPLE_FLOW: StepId[] = ['market', 'direction', 'levels', 'timeframe', 'review']
+const PRO_FLOW: StepId[] = ['market', 'direction', 'levels', 'target', 'timeframe', 'review']
+const LABELS: Record<StepId, string> = { market: 'Select market', direction: 'BUY or SELL', levels: 'Price levels', target: 'Target level', timeframe: 'Timeframe', review: 'Review & Publish' }
+const questionOf = (id: StepId, mode: PredictionMode) =>
+  ({ market: 'Which market?', direction: 'Up or down?', levels: mode === 'pro' ? 'Set your supports & resistances' : 'Where will the price go?', target: 'Which level is your target?', timeframe: 'By when?', review: 'Review & publish' })[id]
 
 function toLocalInput(ms: number) {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
@@ -28,7 +32,7 @@ export default function CreatePrediction() {
   const navigate = useNavigate()
   const { publish } = useApp()
   const preset = params.get('market')
-  const [step, setStep] = useState(preset ? 2 : 1)
+  const [step, setStep] = useState<StepId>(preset ? 'direction' : 'market')
   const [symbol, setSymbol] = useState<string | null>(preset && MARKETS.some((m) => m.symbol === preset) ? preset : null)
   const [filter, setFilter] = useState<AssetClass | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -38,7 +42,8 @@ export default function CreatePrediction() {
   const [amplitude, setAmplitude] = useState<number>(0.1)
   const [customAmp, setCustomAmp] = useState<number | null>(null)
   const [target, setTarget] = useState<number>(0)
-  const [levels, setLevels] = useState<Levels>({})
+  const [levels, setLevelsRaw] = useState<Levels>({})
+  const [targetLevel, setTargetLevel] = useState<LevelKey | null>(null)
   const [timeframe, setTimeframe] = useState<TimeframeId | null>(null)
   const [customDate, setCustomDate] = useState<string>(() => toLocalInput(Date.now() + 3 * 86400000))
   const [errors, setErrors] = useState<string[]>([])
@@ -47,6 +52,16 @@ export default function CreatePrediction() {
 
   const market = symbol ? getMarket(symbol) : null
   const amp = customAmp ?? amplitude
+  const flow = mode === 'pro' ? PRO_FLOW : SIMPLE_FLOW
+  const stepIndex = flow.indexOf(step)
+  const next = () => setStep(flow[stepIndex + 1])
+  // A level that is switched off can no longer be the target.
+  const setLevels = (l: Levels) => {
+    setLevelsRaw(l)
+    if (targetLevel && l[targetLevel] == null) setTargetLevel(null)
+  }
+  // Pro: the target IS the selected level and follows its value until publication.
+  const effectiveTarget = mode === 'pro' ? (targetLevel ? (levels[targetLevel] ?? null) : null) : target
 
   const expiresAt = useMemo(() => {
     if (!timeframe) return null
@@ -62,7 +77,8 @@ export default function CreatePrediction() {
     setSymbol(s)
     setDirection(null)
     setLevels({})
-    setStep(2)
+    setTargetLevel(null)
+    setStep('direction')
   }
 
   const chooseDirection = (d: Direction) => {
@@ -72,8 +88,9 @@ export default function CreatePrediction() {
     setReference(ref)
     setDirection(d)
     setTarget(defaultTarget(ref, d, amp, market.decimals))
-    setLevels(mode === 'pro' ? defaultLevels(ref, amp, market.decimals) : {})
-    setStep(3)
+    setLevelsRaw(mode === 'pro' ? defaultLevels(ref, amp, market.decimals) : {})
+    setTargetLevel(null)
+    setStep('levels')
   }
 
   const changeAmplitude = (a: number, custom = false) => {
@@ -90,7 +107,7 @@ export default function CreatePrediction() {
 
   const changeMode = (m: PredictionMode) => {
     setMode(m)
-    if (m === 'pro' && market && reference && !LEVEL_KEYS.some((k) => levels[k] != null)) setLevels(defaultLevels(reference, amp, market.decimals))
+    if (m === 'pro' && market && reference && !LEVEL_KEYS.some((k) => levels[k] != null)) setLevelsRaw(defaultLevels(reference, amp, market.decimals))
   }
 
   const draftLevels: Levels = mode === 'pro' ? levels : {}
@@ -99,7 +116,7 @@ export default function CreatePrediction() {
     if (!market || !direction || !reference || !timeframe || !expiresAt) return
     setPublishing(true)
     setErrors([])
-    const res = await publish({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: target, levels: draftLevels, expiresAt, timeframe })
+    const res = await publish({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: effectiveTarget ?? NaN, levels: draftLevels, targetLevel: mode === 'pro' ? targetLevel : null, expiresAt, timeframe })
     setPublishing(false)
     if (res.ok) setPublished(res.prediction)
     else setErrors(res.errors)
@@ -116,7 +133,8 @@ export default function CreatePrediction() {
             <span className="text-lg font-bold">{market.name}</span>
             <DirectionPill direction={published.direction} />
           </div>
-          <div className="price-main mt-3 rounded-2xl bg-white px-5 py-4">{formatMarketPrice(market, published.targetPrice)}</div>
+          {published.targetLevel && <div className="mt-3 text-base font-semibold text-muted">Target · {published.targetLevel.toUpperCase()}</div>}
+          <div className="price-main mt-2 rounded-2xl bg-white px-5 py-4">{formatMarketPrice(market, published.targetPrice)}</div>
           <div className="mt-3 break-all rounded-2xl bg-white p-4 font-mono text-sm text-muted">SHA-256 {published.fingerprint}</div>
         </Card>
         <div className="mt-6 space-y-3">
@@ -127,8 +145,9 @@ export default function CreatePrediction() {
     )
   }
 
-  const back = () => (step === 1 ? navigate(-1) : setStep(step - 1))
+  const back = () => (stepIndex <= 0 ? navigate(-1) : setStep(flow[stepIndex - 1]))
   const targetPct = reference ? (target - reference) / reference : 0
+  const effPct = reference && effectiveTarget != null ? (effectiveTarget - reference) / reference : 0
   const range = market && reference && direction ? sliderRange('target', reference, amp, market.decimals, direction) : null
 
   return (
@@ -137,10 +156,10 @@ export default function CreatePrediction() {
         <div className="flex items-center gap-3">
           <button type="button" onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-xl">‹</button>
           <div className="flex-1">
-            <div className="text-sm font-semibold uppercase tracking-wide text-muted">Step {step} of 5 · {STEPS[step - 1]}</div>
+            <div className="text-sm font-semibold uppercase tracking-wide text-muted">Step {stepIndex + 1} of {flow.length} · {LABELS[step]}</div>
             <div className="mt-2 flex gap-1.5" aria-hidden>
-              {STEPS.map((_, i) => (
-                <span key={i} className={cx('h-1.5 flex-1 rounded-full', i < step ? 'bg-ink' : 'bg-gray-200')} />
+              {flow.map((_, i) => (
+                <span key={i} className={cx('h-1.5 flex-1 rounded-full', i <= stepIndex ? 'bg-ink' : 'bg-gray-200')} />
               ))}
             </div>
           </div>
@@ -148,9 +167,9 @@ export default function CreatePrediction() {
         </div>
       </header>
 
-      <h1 className="mb-6 mt-4 text-3xl font-bold tracking-tight">{QUESTIONS[step - 1]}</h1>
+      <h1 className="mb-6 mt-4 text-3xl font-bold tracking-tight">{questionOf(step, mode)}</h1>
 
-      {step === 1 && (
+      {step === 'market' && (
         <section className="space-y-3">
           <input aria-label="Search markets" placeholder="Search Bitcoin, Gold, Apple…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-16 w-full rounded-2xl border-2 border-card bg-card px-5 text-lg outline-none focus:border-ink focus:bg-white" />
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -167,7 +186,7 @@ export default function CreatePrediction() {
         </section>
       )}
 
-      {step === 2 && market && (
+      {step === 'direction' && market && (
         <section className="flex flex-col">
           <Card className="p-3">
             <div className="flex items-center justify-between px-2 pb-2 pt-1">
@@ -192,7 +211,7 @@ export default function CreatePrediction() {
         </section>
       )}
 
-      {step === 3 && market && reference && direction && range && (
+      {step === 'levels' && market && reference && direction && range && (
         <section className="space-y-6">
           <Segmented label="Mode" value={mode} onChange={changeMode} options={[{ id: 'simple', label: 'Simple' }, { id: 'pro', label: 'Pro' }]} />
           <Card className="p-3">
@@ -200,6 +219,7 @@ export default function CreatePrediction() {
               <span className="text-base font-medium text-muted">Reference price</span>
               <span className="num text-xl font-bold">{formatMarketPrice(market, reference)}</span>
             </div>
+            {mode === 'simple' && (<>
             <div className="mt-5 px-1 text-sm font-medium text-muted">Target price</div>
             <div className="mt-2">
               <NumberField
@@ -212,6 +232,7 @@ export default function CreatePrediction() {
               />
             </div>
             <Slider label="Target slider" value={target} min={range.min} max={range.max} step={stepFor(market.decimals)} color={direction === 'BUY' ? '#059669' : '#dc2626'} onChange={(n) => setTarget(clampTarget(n, reference, direction, market.decimals))} />
+            </>)}
             <div className="mt-4 px-1 text-sm font-medium text-muted">Amplitude</div>
             <div className="mt-2 flex flex-wrap gap-2">
               {AMPLITUDES.map((a) => (
@@ -228,15 +249,26 @@ export default function CreatePrediction() {
           </Card>
           {mode === 'pro' && (
             <div>
-              <div className="mb-3 text-base font-semibold text-muted">Supports, resistances & target</div>
-              <LevelLadder market={market} reference={reference} amplitude={amp} levels={levels} target={target} direction={direction} onChange={(l) => setLevels(normalizeLevels(l, reference, market.decimals))} />
+              <div className="mb-3 text-base font-semibold text-muted">Supports & resistances</div>
+              <LevelLadder market={market} reference={reference} amplitude={amp} levels={levels} onChange={(l) => setLevels(normalizeLevels(l, reference, market.decimals))} />
             </div>
           )}
-          <Button size="xl" onClick={() => setStep(4)}>Continue</Button>
+          <Button size="xl" disabled={mode === 'pro' && !(direction === 'BUY' ? RESISTANCE_KEYS : SUPPORT_KEYS).some((k) => levels[k] != null)} onClick={next}>Continue</Button>
+          {mode === 'pro' && !(direction === 'BUY' ? RESISTANCE_KEYS : SUPPORT_KEYS).some((k) => levels[k] != null) && (
+            <p className="text-center text-base text-sell">Enable at least one {direction === 'BUY' ? 'resistance' : 'support'}: your target will be one of them.</p>
+          )}
         </section>
       )}
 
-      {step === 4 && (
+      {step === 'target' && market && reference && direction && (
+        <section className="space-y-4">
+          <p className="text-base text-muted">Tap the {direction === 'BUY' ? 'resistance' : 'support'} you expect the price to reach. It becomes your price target.</p>
+          <TargetPicker market={market} reference={reference} direction={direction} levels={levels} selected={targetLevel} onSelect={setTargetLevel} />
+          <Button size="xl" disabled={!targetLevel} onClick={next}>Continue</Button>
+        </section>
+      )}
+
+      {step === 'timeframe' && (
         <section className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             {TIMEFRAMES.map((t) => (
@@ -252,21 +284,21 @@ export default function CreatePrediction() {
             </Card>
           )}
           {expiresAt && <div className="text-center text-base text-muted">Expires {formatDateTime(expiresAt)}</div>}
-          <Button size="xl" disabled={!expiresAt} onClick={() => setStep(5)}>Continue</Button>
+          <Button size="xl" disabled={!expiresAt} onClick={next}>Continue</Button>
         </section>
       )}
 
-      {step === 5 && market && direction && reference && expiresAt && timeframe && (
+      {step === 'review' && market && direction && reference && expiresAt && timeframe && (
         <section className="space-y-4">
           <Card className="p-3"><div className="divide-y-2 divide-card rounded-2xl bg-white">
             <Row label="Market" value={<span className="font-bold">{market.name}</span>} />
             <Row label="Direction" value={<DirectionPill direction={direction} className="text-sm" />} />
             <Row label="Reference price" value={formatMarketPrice(market, reference)} />
-            <Row label="Target price" value={<span>{formatMarketPrice(market, target)} <span className={targetPct >= 0 ? 'text-buy' : 'text-sell'}>{formatPct(targetPct)}</span></span>} big />
+            <Row label={mode === 'pro' && targetLevel ? `Target · ${targetLevel.toUpperCase()}` : 'Target price'} value={effectiveTarget != null ? <span>{formatMarketPrice(market, effectiveTarget)} <span className={cx('text-base', effPct >= 0 ? 'text-buy' : 'text-sell')}>{formatPct(effPct)}</span></span> : '—'} big />
             <Row label="Mode" value={mode === 'pro' ? 'Pro' : 'Simple'} />
             {mode === 'pro' &&
               (['r3', 'r2', 'r1', 's1', 's2', 's3'] as LevelKey[]).filter((k) => levels[k] != null).map((k) => (
-                <Row key={k} label={k.toUpperCase()} value={<span>{formatMarketPrice(market, levels[k] as number)} <span className="text-muted">{formatPct(((levels[k] as number) - reference) / reference)}</span></span>} />
+                <Row key={k} label={k === targetLevel ? `${k.toUpperCase()} · TARGET ✓` : k.toUpperCase()} value={<span>{formatMarketPrice(market, levels[k] as number)} <span className="text-muted">{formatPct(((levels[k] as number) - reference) / reference)}</span></span>} />
               ))}
             <Row label="Timeframe" value={TIMEFRAMES.find((t) => t.id === timeframe)!.label} />
             <Row label="Expires" value={formatDateTime(expiresAt)} />
@@ -275,7 +307,7 @@ export default function CreatePrediction() {
             🔒 Once published, this prediction is <b>locked and timestamped</b>. It cannot be edited or deleted, and it stays in your public history whatever the outcome.
           </div>
           {(() => {
-            const v = validatePrediction({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: target, levels: draftLevels, expiresAt })
+            const v = validatePrediction({ marketSymbol: market.symbol, direction, mode, referencePrice: reference, targetPrice: effectiveTarget ?? NaN, levels: draftLevels, targetLevel: mode === 'pro' ? targetLevel : null, expiresAt })
             const all = [...errors, ...(v.ok ? [] : v.errors.map((e) => e.message))]
             return all.length ? (
               <ul role="alert" className="space-y-1 rounded-3xl bg-sell-soft p-5 text-base font-medium text-sell">
@@ -283,7 +315,7 @@ export default function CreatePrediction() {
               </ul>
             ) : null
           })()}
-          <Button size="xl" variant={direction === 'BUY' ? 'buy' : 'sell'} disabled={publishing} onClick={doPublish}>
+          <Button size="xl" variant={direction === 'BUY' ? 'buy' : 'sell'} disabled={publishing || (mode === 'pro' && !targetLevel)} onClick={doPublish}>
             {publishing ? 'Publishing…' : 'Publish Prediction'}
           </Button>
         </section>

@@ -20,6 +20,7 @@ interface LadderRow {
   value: number
   tone: LadderTone
   note?: string
+  isTarget?: boolean
 }
 
 const toneText: Record<LadderTone, string> = { res: 'text-buy', sup: 'text-sell', buy: 'text-buy', sell: 'text-sell', ref: 'text-ink' }
@@ -30,10 +31,19 @@ export function buildLadder(p: Prediction, e: Evaluation): LadderRow[] {
   const touched = new Map(e.levels.map((l) => [l.key, l]))
   const rows: LadderRow[] = LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => {
     const t = touched.get(k)
-    return { key: k, label: k.toUpperCase(), value: p.levels[k] as number, tone: k.startsWith('r') ? 'res' : 'sup', note: t?.touched ? `Touched ${formatDateTime(t.touchedAt!)}` : 'Not touched' }
+    const isTarget = p.targetLevel === k
+    return {
+      key: k,
+      label: isTarget ? `${k.toUpperCase()} · TARGET ✓` : k.toUpperCase(),
+      value: p.levels[k] as number,
+      tone: k.startsWith('r') ? 'res' : 'sup',
+      isTarget,
+      note: t?.touched ? `${isTarget ? 'Hit' : 'Touched'} ${formatDateTime(t.touchedAt!)}` : isTarget ? 'Not reached yet' : 'Not touched',
+    }
   })
   rows.push({ key: 'ref', label: 'Reference', value: p.referencePrice, tone: 'ref' })
-  rows.push({ key: 'target', label: 'Target', value: p.targetPrice, tone: p.direction === 'BUY' ? 'buy' : 'sell', note: e.targetHit ? `Hit ${formatDateTime(e.targetHitAt!)}` : undefined })
+  // Simple mode (and legacy Pro predictions) keep an independent target.
+  if (!p.targetLevel) rows.push({ key: 'target', label: 'Target', value: p.targetPrice, tone: p.direction === 'BUY' ? 'buy' : 'sell', note: e.targetHit ? `Hit ${formatDateTime(e.targetHitAt!)}` : undefined })
   return rows.sort((a, b) => b.value - a.value)
 }
 
@@ -41,9 +51,9 @@ function PriceLadder({ p, e, m }: { p: Prediction; e: Evaluation; m: Market }) {
   return (
     <div className="space-y-2" data-testid="price-ladder">
       {buildLadder(p, e).map((r) => (
-        <div key={r.key} data-testid={`ladder-${r.key}`} className="rounded-2xl bg-white px-4 py-3">
+        <div key={r.key} data-testid={`ladder-${r.key}`} className={cx('rounded-2xl px-4 py-3', r.isTarget ? (p.direction === 'BUY' ? 'bg-buy-soft ring-2 ring-buy' : 'bg-sell-soft ring-2 ring-sell') : 'bg-white')}>
           <div className="flex items-center gap-2">
-            <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-bold', toneChip[r.tone])}>{r.label}</span>
+            <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-bold', r.isTarget ? (p.direction === 'BUY' ? 'bg-buy text-white' : 'bg-sell text-white') : toneChip[r.tone])}>{r.label}</span>
             {r.note && <span className="text-sm text-muted">{r.note}</span>}
           </div>
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
@@ -60,7 +70,7 @@ function Metric({ label, value, children }: { label: string; value: string; chil
   return (
     <div className="min-w-0 rounded-3xl bg-card px-4 py-3.5">
       <div className="truncate text-sm font-medium text-muted">{label}</div>
-      <div className="num mt-1 truncate text-[clamp(18px,5.3vw,30px)] font-bold leading-tight">{value}</div>
+      <div className="num mt-1 truncate text-[clamp(17px,4.8vw,30px)] font-bold leading-tight">{value}</div>
       {children}
     </div>
   )
@@ -82,11 +92,15 @@ export default function PredictionDetail() {
     const ref: ChartLevel = { key: 'Ref', price: p.referencePrice, kind: 'ref' }
     if (locked0) return [ref]
     const touched = new Map(e0.levels.map((l) => [l.key, l.touched]))
-    return [
-      ...LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => ({ key: k.toUpperCase(), price: p.levels[k] as number, kind: (k.startsWith('r') ? 'res' : 'sup') as ChartLevel['kind'], touched: touched.get(k) })),
-      ref,
-      { key: 'Target', price: p.targetPrice, kind: 'target', touched: e0.targetHit },
-    ]
+    const lv: ChartLevel[] = LEVEL_KEYS.filter((k) => p.levels[k] != null).map((k) => ({
+      key: p.targetLevel === k ? `${k.toUpperCase()} · TARGET` : k.toUpperCase(),
+      price: p.levels[k] as number,
+      kind: (k.startsWith('r') ? 'res' : 'sup') as ChartLevel['kind'],
+      touched: touched.get(k),
+      isTarget: p.targetLevel === k,
+    }))
+    // Pro: the target is one of the levels (highlighted), never a separate line.
+    return p.targetLevel ? [...lv, ref] : [...lv, ref, { key: 'Target', price: p.targetPrice, kind: 'target', touched: e0.targetHit, isTarget: true }]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p?.id, state.subscriptions])
   if (!p) return <div><PageHeader title="Prediction" back="/" /><Empty title="Prediction not found" /></div>
@@ -142,7 +156,7 @@ export default function PredictionDetail() {
 
       {/* 4. Target price */}
       <div className={cx('rounded-3xl p-2', bullish ? 'bg-buy-soft' : 'bg-sell-soft')}>
-        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">Price target</div>
+        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">Price target{p.targetLevel && !locked ? ` · ${p.targetLevel.toUpperCase()}` : ''}</div>
         <div className="rounded-2xl bg-white px-3.5 py-3">
           {locked ? (
             <div className="flex items-center justify-between gap-3">

@@ -1,4 +1,4 @@
-import type { Direction, Levels, PredictionMode } from '../supabase/functions/_shared/validation'
+import type { Direction, LevelKey, Levels, PredictionMode } from '../supabase/functions/_shared/validation'
 
 export type { Direction, Levels, PredictionMode }
 export type { LevelKey } from '../supabase/functions/_shared/validation'
@@ -18,8 +18,8 @@ export interface Market {
   /** Mock 24 h change, as a fraction (-0.05 = -5 %). */
   change24h: number
   icon: string
-  /** 'usd' prices show a currency sign, 'rate' (forex) shows a plain number. */
-  unit: 'usd' | 'rate'
+  /** 'usd' prices show a currency sign, 'rate' (forex) a plain number, 'points' (indices) a value in points. */
+  unit: 'usd' | 'rate' | 'points'
 }
 
 export type TraderKind = 'human' | 'ai'
@@ -52,6 +52,8 @@ export interface Prediction {
   referencePrice: number
   targetPrice: number
   levels: Levels
+  /** Pro mode: the support/resistance level used as the target (absent on legacy predictions). */
+  targetLevel?: LevelKey | null
   publishedAt: string
   expiresAt: string
   /** Horizon label as chosen in the wizard. */

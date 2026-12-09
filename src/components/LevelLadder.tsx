@@ -1,4 +1,4 @@
-import { RESISTANCE_KEYS, SUPPORT_KEYS, type LevelKey, type Levels } from '../../supabase/functions/_shared/validation'
+import { LIMITS, RESISTANCE_KEYS, SUPPORT_KEYS, type LevelKey, type Levels } from '../../supabase/functions/_shared/validation'
 import { formatMarketPrice, formatPct, stepFor } from '../lib/format'
 import { levelBounds, setLevel, sliderRange, toggleLevel } from '../lib/levels'
 import type { Market } from '../types'
@@ -82,6 +82,57 @@ export function LevelLadder({ market, reference, amplitude, levels, onChange, ta
     <div className="space-y-4">
       {items}
       <p className="pt-1 text-sm text-muted">Levels are always kept in order R3 › R2 › R1 › reference › S1 › S2 › S3. A level can never cross its neighbour.</p>
+    </div>
+  )
+}
+
+/**
+ * Pro mode target selection: the target is one of the trader's own levels
+ * (R1–R3 for BUY, S1–S3 for SELL). Tapping a card selects it.
+ */
+export function TargetPicker({ market, reference, direction, levels, selected, onSelect }: { market: Market; reference: number; direction: 'BUY' | 'SELL'; levels: Levels; selected: LevelKey | null; onSelect: (k: LevelKey) => void }) {
+  const keys = direction === 'BUY' ? RESISTANCE_KEYS : SUPPORT_KEYS
+  const buy = direction === 'BUY'
+  return (
+    <div className="space-y-3" role="radiogroup" aria-label="Target level">
+      {keys.map((k) => {
+        const v = levels[k]
+        const on = selected === k
+        const tooClose = v != null && Math.abs(v - reference) / reference < LIMITS.minMovePct
+        const disabled = v == null || tooClose
+        return (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={`${k.toUpperCase()} as target`}
+            disabled={disabled}
+            onClick={() => onSelect(k)}
+            data-testid={`target-${k}`}
+            className={cx(
+              'block w-full rounded-3xl border-2 p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              on ? (buy ? 'border-buy bg-buy-soft' : 'border-sell bg-sell-soft') : 'border-card bg-card hover:bg-gray-200',
+            )}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className={cx('flex h-10 min-w-12 items-center justify-center rounded-xl px-2 text-base font-black', buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell', on && 'bg-white')}>{k.toUpperCase()}</span>
+              {on && <span className={cx('rounded-xl px-3 py-1.5 text-sm font-black text-white', buy ? 'bg-buy' : 'bg-sell')}>TARGET ✓</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 rounded-2xl bg-white px-4 py-3">
+              {v != null ? (
+                <>
+                  <span className={cx('price-secondary', buy ? 'text-buy' : 'text-sell')}>{formatMarketPrice(market, v)}</span>
+                  <span className={cx('ml-auto num text-[15px] font-semibold', buy ? 'text-buy' : 'text-sell')}>{formatPct((v - reference) / reference)}</span>
+                </>
+              ) : (
+                <span className="text-base text-muted">Not set: enable it in the previous step</span>
+              )}
+            </div>
+            {tooClose && <div className="mt-2 text-sm text-sell">Too close to the reference (min {(LIMITS.minMovePct * 100).toFixed(2)} %)</div>}
+          </button>
+        )
+      })}
     </div>
   )
 }

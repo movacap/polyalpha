@@ -29,6 +29,12 @@ export interface PredictionInput {
   targetPrice: number
   mode: PredictionMode
   levels?: Levels
+  /**
+   * Pro mode: the level that IS the target (R1–R3 for BUY, S1–S3 for SELL).
+   * The target price is always that level's value: there is never a 7th price.
+   * Simple mode: null / absent.
+   */
+  targetLevel?: LevelKey | null
   /** ISO-8601 expiry timestamp. */
   expiresAt: string
 }
@@ -125,6 +131,23 @@ export function validatePrediction(input: PredictionInput, now: Date = new Date(
     }
   }
 
+  const tl = input.targetLevel ?? null
+  if (input.mode === 'simple' && tl != null) {
+    errors.push({ field: 'targetLevel', message: 'A target level is only used in Pro mode.' })
+  }
+  if (input.mode === 'pro') {
+    const allowed = input.direction === 'BUY' ? RESISTANCE_KEYS : SUPPORT_KEYS
+    if (tl == null) {
+      errors.push({ field: 'targetLevel', message: `Select your target among ${allowed.map((k) => k.toUpperCase()).join(', ')}.` })
+    } else if (!allowed.includes(tl)) {
+      errors.push({ field: 'targetLevel', message: `A ${input.direction} target must be ${allowed.map((k) => k.toUpperCase()).join(', ')}.` })
+    } else if (levels[tl] == null) {
+      errors.push({ field: 'targetLevel', message: `${tl.toUpperCase()} must be set to be used as the target.` })
+    } else if (isPositiveNumber(target) && Math.abs((levels[tl] as number) - target) > 1e-9 * Math.max(1, target)) {
+      errors.push({ field: 'targetPrice', message: `The target price must equal ${tl.toUpperCase()}.` })
+    }
+  }
+
   const expires = Date.parse(input.expiresAt)
   if (Number.isNaN(expires)) {
     errors.push({ field: 'expiresAt', message: 'Expiry must be a valid date.' })
@@ -147,6 +170,8 @@ export function canonicalPayload(p: PredictionInput & { authorId: string; publis
     const v = p.levels?.[k]
     if (v != null) levels[k] = v
   }
+  // targetLevel is only part of the payload when set, so fingerprints of older predictions stay valid.
+  const extra = p.targetLevel ? { targetLevel: p.targetLevel } : {}
   return JSON.stringify({
     authorId: p.authorId,
     direction: p.direction,
@@ -157,5 +182,6 @@ export function canonicalPayload(p: PredictionInput & { authorId: string; publis
     publishedAt: p.publishedAt,
     referencePrice: p.referencePrice,
     targetPrice: p.targetPrice,
+    ...extra,
   })
 }

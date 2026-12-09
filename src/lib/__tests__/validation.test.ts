@@ -39,9 +39,19 @@ describe('validatePrediction (shared client + server rules)', () => {
   it('rejects a support above the reference', () => {
     expect(fields(validatePrediction({ ...base, mode: 'pro', levels: { s1: 93_000 } }, now))).toContain('levels.s1')
   })
-  it('accepts a full ordered ladder', () => {
+  it('accepts a full ordered ladder with a target level', () => {
     const levels = { r3: 99_000, r2: 97_000, r1: 95_000, s1: 90_000, s2: 88_000, s3: 85_000 }
-    expect(validatePrediction({ ...base, mode: 'pro', levels }, now)).toEqual({ ok: true })
+    expect(validatePrediction({ ...base, mode: 'pro', levels, targetLevel: 's2', targetPrice: 88_000 }, now)).toEqual({ ok: true })
+  })
+  it('Pro mode requires a target level on the right side, equal to the level', () => {
+    const levels = { r1: 95_000, s1: 90_000, s2: 88_000 }
+    expect(fields(validatePrediction({ ...base, mode: 'pro', levels }, now))).toContain('targetLevel')
+    expect(fields(validatePrediction({ ...base, mode: 'pro', levels, targetLevel: 'r1', targetPrice: 95_000 }, now))).toContain('targetLevel')
+    expect(fields(validatePrediction({ ...base, mode: 'pro', levels, targetLevel: 's3' }, now))).toContain('targetLevel')
+    expect(fields(validatePrediction({ ...base, mode: 'pro', levels, targetLevel: 's2', targetPrice: 87_000 }, now))).toContain('targetPrice')
+  })
+  it('Simple mode keeps an independent target and refuses a target level', () => {
+    expect(fields(validatePrediction({ ...base, targetLevel: 's1' }, now))).toContain('targetLevel')
   })
   it('canonical payload is key-sorted and stable', () => {
     const a = canonicalPayload({ ...base, levels: { s1: 1, r1: 2 }, authorId: 'u', publishedAt: 'x' })

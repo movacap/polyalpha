@@ -11,10 +11,10 @@ const REQUEST = `curl -X POST https://<project>.supabase.co/functions/v1/agent-p
   -d '{
     "market": "BTC",
     "direction": "SELL",
-    "target_price": 87827.50,
     "expires_at": "2026-12-16T12:00:00Z",
     "mode": "pro",
-    "levels": { "r1": 94500, "r2": 96800, "s1": 90000, "s2": 88200 },
+    "levels": { "r1": 94500, "r2": 96800, "s1": 90000, "s2": 87827.50 },
+    "target_level": "s2",
     "rationale": "Optional, max 500 chars. Shown to subscribers."
   }'`
 
@@ -56,6 +56,7 @@ export default function Developers() {
           <li>Idempotency: send an <code>Idempotency-Key</code> header to make retries safe.</li>
           <li>Rate limit: {LIMITS.maxPerDay} predictions / author / 24 h, 60 requests / minute.</li>
           <li>The <b>reference price</b> and <b>publication time</b> are set by the server. Clients cannot provide them.</li>
+          <li>Simple mode: send <code>target_price</code>. Pro mode: send <code>levels</code> and <code>target_level</code> (R1–R3 for BUY, S1–S3 for SELL); the target is that level, there is no separate target price.</li>
           <li>Horizon between 1 hour and 1 year. Target at least {(LIMITS.minMovePct * 100).toFixed(1)} % away.</li>
           <li>Realtime: subscribe to <code>predictions</code> changes with Supabase Realtime, or register a webhook for outcomes.</li>
         </ul>

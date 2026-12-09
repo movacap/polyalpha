@@ -1,5 +1,5 @@
 // ⚠️ MOCK DATA — predictions generated deterministically from the simulated price history.
-import { LEVEL_KEYS, type Levels } from '../../supabase/functions/_shared/validation'
+import { LEVEL_KEYS, type LevelKey, type Levels } from '../../supabase/functions/_shared/validation'
 import { roundTo } from '../lib/format'
 import { hashString, mulberry32 } from '../lib/rng'
 import { TIMEFRAMES } from '../lib/timeframes'
@@ -42,17 +42,23 @@ function generateFor(t: TraderProfileSeed): Prediction[] {
     const sigmaT = m.annualVol * Math.sqrt(horizon / (365 * DAY))
     const z = spammer ? 0.05 + rand() * 0.1 : t.ambition * (0.5 + rand())
     const move = Math.max(0.0025, z * sigmaT)
-    const target = roundTo(direction === 'BUY' ? ref * (1 + move) : ref * (1 - move), m.decimals)
+    let target = roundTo(direction === 'BUY' ? ref * (1 + move) : ref * (1 - move), m.decimals)
     const pro = !spammer && rand() < 0.45
     const levels: Levels = {}
+    let targetLevel: LevelKey | null = null
     if (pro) {
-      const step = sigmaT * 0.4
+      // Pro: the target IS one of the trader's levels (R1–R3 for BUY, S1–S3 for SELL).
+      const n = 1 + Math.floor(rand() * 3)
+      const step = move / n
+      const side = direction === 'BUY' ? 'r' : 's'
+      targetLevel = `${side}${n}` as LevelKey
       for (const k of LEVEL_KEYS) {
-        if (rand() < 0.75) {
-          const n = Number(k[1])
-          levels[k] = roundTo(k.startsWith('r') ? ref * (1 + step * n) : ref * (1 - step * n), m.decimals)
+        if (k === targetLevel || rand() < 0.75) {
+          const i = Number(k[1])
+          levels[k] = roundTo(k.startsWith('r') ? ref * (1 + step * i) : ref * (1 - step * i), m.decimals)
         }
       }
+      target = levels[targetLevel] as number
     }
     out.push({
       id: `${t.id}-${i}`,
@@ -63,6 +69,7 @@ function generateFor(t: TraderProfileSeed): Prediction[] {
       referencePrice: roundTo(ref, m.decimals),
       targetPrice: target,
       levels,
+      targetLevel,
       publishedAt: new Date(publishedAt).toISOString(),
       expiresAt: new Date(expiresAt).toISOString(),
       timeframe: tf,

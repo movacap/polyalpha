@@ -125,6 +125,8 @@ export const roundTo = (value: number, decimals: number) => {
 }
 
 /** Formats a price for a market: currency for USD-quoted assets, plain rate for forex pairs. */
-export function formatMarketPrice(market: { unit: 'usd' | 'rate'; decimals: number }, value: number): string {
-  return market.unit === 'usd' ? formatPrice(value, market.decimals) : formatNumber(value, market.decimals)
+export function formatMarketPrice(market: { unit: 'usd' | 'rate' | 'points'; decimals: number }, value: number): string {
+  if (market.unit === 'usd') return formatPrice(value, market.decimals)
+  if (market.unit === 'points') return `${formatNumber(value, market.decimals)} pts`
+  return formatNumber(value, market.decimals)
 }

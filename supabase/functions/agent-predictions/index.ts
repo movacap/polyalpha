@@ -7,7 +7,7 @@
 // publish_prediction() RPC with the service role. The database sets the reference
 // price and timestamp, locks the prediction and enforces rate limits.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { LEVEL_KEYS, validatePrediction, type Direction, type Levels, type PredictionMode } from '../_shared/validation.ts'
+import { LEVEL_KEYS, validatePrediction, type Direction, type LevelKey, type Levels, type PredictionMode } from '../_shared/validation.ts'
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -42,6 +42,8 @@ interface Body {
   expires_at: string
   mode?: PredictionMode
   levels?: Levels
+  /** Pro mode only: r1–r3 (BUY) or s1–s3 (SELL). The target price is that level's value. */
+  target_level?: LevelKey | null
   premium?: boolean
   rationale?: string
   timeframe?: string
@@ -84,13 +86,16 @@ Deno.serve(async (req) => {
   const levels: Levels = {}
   for (const k of LEVEL_KEYS) if (body.levels?.[k] != null) levels[k] = Number(body.levels[k])
 
+  const targetLevel = mode === 'pro' ? (body.target_level ?? null) : null
+  const targetPrice = targetLevel ? Number(levels[targetLevel]) : Number(body.target_price)
   const check = validatePrediction({
     marketSymbol: body.market,
     direction: body.direction,
     referencePrice: Number(price.price),
-    targetPrice: Number(body.target_price),
+    targetPrice,
     mode,
     levels,
+    targetLevel,
     expiresAt: body.expires_at,
   })
   if (!check.ok) return json(422, { errors: check.errors })
@@ -100,7 +105,7 @@ Deno.serve(async (req) => {
     p_author: agentId,
     p_market: body.market,
     p_direction: body.direction,
-    p_target: body.target_price,
+    p_target: targetPrice,
     p_expires_at: body.expires_at,
     p_timeframe: body.timeframe ?? 'custom',
     p_mode: mode,
@@ -108,6 +113,7 @@ Deno.serve(async (req) => {
     p_premium: body.premium ?? true,
     p_rationale: body.rationale ?? null,
     p_source: 'api',
+    p_target_level: targetLevel,
   })
   if (error) return json(error.message.includes('Rate limit') ? 429 : 422, { errors: [{ field: 'prediction', message: error.message }] })
   return json(201, { ...data, status: 'active', locked: true })

@@ -29,15 +29,21 @@ const inAWeek = () => new Date(Date.now() + 7 * 86400000).toISOString()
 beforeAll(async () => {
   db = new PGlite()
   await db.exec(readFileSync(join(dir, 'tests/bootstrap.sql'), 'utf8'))
-  for (const f of readdirSync(join(dir, 'migrations')).sort()) await db.exec(readFileSync(join(dir, 'migrations', f), 'utf8'))
+  const migrations = readdirSync(join(dir, 'migrations')).sort()
+  await db.exec(readFileSync(join(dir, 'migrations', migrations[0]), 'utf8'))
   await db.exec(`
     insert into auth.users values ('${ALICE}'), ('${BOB}'), ('${EVE}');
     insert into markets values ('BTC', 'Bitcoin', 'crypto', 2, 0.55, 'usd', true);
     insert into market_prices values ('BTC', now(), 92450);
+    insert into profiles (id, user_id, handle, display_name) values ('00000000-0000-0000-0000-0000000000ff', '${EVE}', 'legacy', 'Legacy');
+    -- A Pro prediction published before the "target = level" rule, with an independent target.
+    insert into predictions (id, author_id, market_symbol, direction, mode, reference_price, target_price, r1, s1, timeframe, expires_at, fingerprint)
+    values ('00000000-0000-0000-0000-00000000aaaa', '00000000-0000-0000-0000-0000000000ff', 'BTC', 'BUY', 'pro', 92450, 99000, 95000, 90000, '7d', now() + interval '7 days', 'legacy');
   `)
+  for (const f of migrations.slice(1)) await db.exec(readFileSync(join(dir, 'migrations', f), 'utf8'))
   aliceProfile = (await as(ALICE, 'authenticated', `insert into profiles (user_id, handle, display_name) values ($1, 'alice', 'Alice') returning id`, [ALICE])).rows[0].id as string
   bobProfile = (await as(BOB, 'authenticated', `insert into profiles (user_id, handle, display_name) values ($1, 'bob', 'Bob') returning id`, [BOB])).rows[0].id as string
-  await as(EVE, 'authenticated', `insert into profiles (user_id, handle, display_name) values ($1, 'eve', 'Eve')`, [EVE])
+  await db.exec(`update profiles set handle = 'eve', display_name = 'Eve' where user_id = '${EVE}'`)
 }, 60000)
 
 const publish = (user: string, author: string, extra = '') =>
@@ -65,11 +71,27 @@ describe('database guarantees', () => {
   })
 
   it('rejects crossing levels and wrong-side targets', async () => {
-    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 96000, "r2": 95000}'::jsonb`)).rejects.toThrow(/levels_never_cross/)
-    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"s1": 93000}'::jsonb`)).rejects.toThrow(/levels_never_cross/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 96000, "r2": 95000, "s1": 88000}'::jsonb, p_target_level => 's1'`)).rejects.toThrow(/levels_never_cross/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"s2": 93000, "s1": 90000}'::jsonb, p_target_level => 's1'`)).rejects.toThrow(/levels_never_cross/)
     await expect(as(ALICE, 'authenticated', `select publish_prediction($1, 'BTC', 'BUY', 80000, $2)`, [aliceProfile, inAWeek()])).rejects.toThrow(/target_side/)
-    const ok = await publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r2": 97000, "r1": 95000, "s1": 90000}'::jsonb`)
+    const ok = await publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r2": 97000, "r1": 95000, "s1": 90000}'::jsonb, p_target_level => 's1'`)
     expect(Number(ok.rows[0].r1)).toBe(95000)
+  })
+
+  it('Pro: the target is the selected level, never a 7th price', async () => {
+    const r = await publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000, "s2": 88000}'::jsonb, p_target_level => 's2'`)
+    expect(r.rows[0].target_level).toBe('s2')
+    expect(Number(r.rows[0].target_price)).toBe(88000) // the 87 827,50 passed as p_target is ignored
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb`)).rejects.toThrow(/need a target level/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb, p_target_level => 'r1'`)).rejects.toThrow(/target_side|pro_target_is_a_level/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'pro', '{"r1": 95000, "s1": 90000}'::jsonb, p_target_level => 's3'`)).rejects.toThrow(/not set/)
+    await expect(publish(ALICE, aliceProfile, `, '7d', 'simple', '{}'::jsonb, true, null, 'app', 's1'`)).rejects.toThrow(/only used in Pro/)
+  })
+
+  it('preserves predictions published before the target-level rule', async () => {
+    const r = await db.query<{ target_price: string; target_level: string | null }>(`select target_price, target_level from predictions where id = '00000000-0000-0000-0000-00000000aaaa'`)
+    expect(Number(r.rows[0].target_price)).toBe(99000)
+    expect(r.rows[0].target_level).toBeNull()
   })
 
   it('rejects levels in simple mode and trivial targets', async () => {

@@ -25,6 +25,8 @@ export interface ChartLevel {
   price: number
   kind: ChartLevelKind
   touched?: boolean
+  /** The prediction's target: drawn as a thicker solid line (a level in Pro mode, its own line in Simple mode). */
+  isTarget?: boolean
 }
 
 const GREEN = '#059669'
@@ -43,7 +45,7 @@ interface Overlay {
   paneW: number
   paneH: number
   axisW: number
-  labels: { name: string; y: number; lineY: number; color: string; price: number; touched: boolean }[]
+  labels: { name: string; y: number; lineY: number; color: string; price: number; touched: boolean; target: boolean }[]
 }
 
 export function PredictionChart({
@@ -184,8 +186,8 @@ export function PredictionChart({
       s.createPriceLine({
         price: l.price,
         color: colorOf(l.kind, bullish),
-        lineWidth: l.kind === 'target' ? 2 : 1,
-        lineStyle: l.kind === 'target' ? LineStyle.Solid : LineStyle.Dashed,
+        lineWidth: l.isTarget ? 3 : 1,
+        lineStyle: l.isTarget ? LineStyle.Solid : LineStyle.Dashed,
         axisLabelVisible: false,
         title: '',
       }),
@@ -209,8 +211,8 @@ export function PredictionChart({
         const ys = spreadLabels(raw, 20, 10, pane.height - 10)
         const labels = merged.map((m, i) => {
           const lv = levelsRef.current.filter((l) => m.keys.includes(l.key))
-          const main = lv.find((l) => l.kind === 'target') ?? lv[0]
-          return { name: m.name, y: ys[i], lineY: raw[i], color: colorOf(main.kind, bullish), price: m.price, touched: lv.some((l) => l.touched) }
+          const main = lv.find((l) => l.isTarget) ?? lv[0]
+          return { name: m.name, y: ys[i], lineY: raw[i], color: colorOf(main.kind, bullish), price: m.price, touched: lv.some((l) => l.touched), target: !!main.isTarget }
         })
         const next: Overlay = { publishX, expiryX, paneW: pane.width, paneH: pane.height, axisW: Math.max(0, (box.current?.clientWidth ?? pane.width) - pane.width), labels }
         const key = JSON.stringify(next)
@@ -300,9 +302,9 @@ export function PredictionChart({
             )}
             {overlay.labels.map((l) =>
               l.lineY < -100 ? null : (
-                <div key={l.name} className="absolute flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-white/90 px-1.5 text-[12px] font-bold" style={{ top: l.y, right: overlay.axisW + 4, color: l.color, maxWidth: overlay.paneW - 8 }}>
+                <div key={l.name} className={cx('absolute flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-[12px] font-bold', l.target ? 'py-0.5 text-white' : 'bg-white/90')} style={{ top: l.y, right: overlay.axisW + 4, color: l.target ? '#fff' : l.color, background: l.target ? l.color : undefined, maxWidth: overlay.paneW - 8 }}>
                   <span>{l.name}{l.touched ? ' ✓' : ''}</span>
-                  <span className="num font-semibold">{formatNumber(l.price, market.decimals)}</span>
+                  <span className="num font-semibold">{l.target ? '— ' : ''}{formatNumber(l.price, market.decimals)}</span>
                 </div>
               ),
             )}

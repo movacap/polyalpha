@@ -12,7 +12,7 @@ describe('Prediction detail (design system)', () => {
 
   it('follows the information hierarchy with the chart visible by default', () => {
     renderApp(`/p/${pro.id}`)
-    const order = [/^(Current|Final) price$/, /^Price target$/, /^Reference price$/, /^Target progress$/, /^Price levels/].map((r) => screen.getAllByText(r)[0])
+    const order = [/^(Current|Final) price$/, /^Price target( · [RS][123])?$/, /^Reference price$/, /^Target progress$/, /^Price levels/].map((r) => screen.getAllByText(r)[0])
     const chart = screen.getByTestId('prediction-chart')
     expect(order[1].compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(chart.compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -29,8 +29,10 @@ describe('Prediction detail (design system)', () => {
     await user.click(screen.getByRole('button', { name: /Price levels/ }))
     const rows = screen.getAllByTestId(/^ladder-/)
     const keys = rows.map((r) => r.dataset.testid!.replace('ladder-', ''))
-    expect(keys).toContain('target')
     expect(keys).toContain('ref')
+    // Pro: the target is one of the levels, never a separate row.
+    expect(keys).not.toContain('target')
+    expect(screen.getByTestId(`ladder-${pro.targetLevel}`)).toHaveTextContent('TARGET ✓')
     const values = rows.map((r) => Number(norm(r.querySelector('.price-secondary')?.textContent)))
     for (let i = 1; i < values.length; i++) expect(values[i - 1]).toBeGreaterThan(values[i])
   })

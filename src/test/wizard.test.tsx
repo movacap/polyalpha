@@ -75,6 +75,55 @@ describe('Create prediction wizard', () => {
     expect(parse(s1.value)).toBeLessThan(parse(ref.replace(/[^\d,\s  ]/g, '')))
   })
 
+  it('Pro: 6 steps, the target is picked among the resistances and follows the level value', async () => {
+    const user = userEvent.setup()
+    renderApp('/create?market=BTC')
+    await user.click(screen.getByRole('button', { name: /BUY/ }))
+    await user.click(screen.getByRole('radio', { name: 'Pro' }))
+    expect(screen.getByText(/Step 3 of 6/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Target price')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(screen.getByRole('heading', { name: 'Which level is your target?' })).toBeInTheDocument()
+    expect(screen.queryByTestId('target-s1')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await user.click(screen.getByTestId('target-r2'))
+    expect(screen.getByTestId('target-r2')).toHaveTextContent('TARGET ✓')
+    expect(screen.getByTestId('target-r2')).toHaveAttribute('aria-checked', 'true')
+
+    // Go back, move R2: the target follows.
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    const r2 = within(screen.getByTestId('level-r2')).getByLabelText('R2 price') as HTMLInputElement
+    await user.click(r2)
+    await user.clear(r2)
+    await user.type(r2, '98000{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(norm(screen.getByTestId('target-r2').textContent)).toMatch(/98 000,00/)
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: '7 days' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText('Target · R2')).toBeInTheDocument()
+    expect(screen.getByText('R2 · TARGET ✓')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Publish Prediction' }))
+    expect(await screen.findByRole('heading', { name: 'Prediction published' })).toBeInTheDocument()
+    expect(screen.getByText('Target · R2')).toBeInTheDocument()
+    expect(norm(document.body.textContent)).toMatch(/98 000,00 \$/)
+  })
+
+  it('Pro: disabling the selected target level clears the selection', async () => {
+    const user = userEvent.setup()
+    renderApp('/create?market=BTC')
+    await user.click(screen.getByRole('button', { name: /SELL/ }))
+    await user.click(screen.getByRole('radio', { name: 'Pro' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByTestId('target-s1'))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('switch', { name: 'Enable S1' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByTestId('target-s1')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  })
+
   it('custom timeframe uses a date picker', async () => {
     const user = userEvent.setup()
     renderApp('/create?market=XAU')
