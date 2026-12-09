@@ -13,6 +13,8 @@ describe('screens', () => {
     expect(screen.getByRole('heading', { name: 'Market Consensus' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '+ New prediction' })).toBeInTheDocument()
     expect(screen.queryByText('What traders predict')).toBeNull()
+    expect(screen.getByText('The collective intelligence of traders.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Track record' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My dashboard' })).toBeNull()
   })
 

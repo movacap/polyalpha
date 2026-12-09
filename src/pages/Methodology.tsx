@@ -14,6 +14,12 @@ export default function Methodology() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="PolAlpha Score" subtitle="Transparent methodology · v1" back />
+      <div id="about">
+        <Card className="mb-6 p-6 text-base leading-relaxed">
+          <div className="text-lg font-bold">How PolAlpha works</div>
+          <p className="mt-2">Publish a prediction and build a track record nobody can fake. Every call is locked, timestamped and scored against real market data. PolAlpha only tracks predictions: no trading, no betting, no custody.</p>
+        </Card>
+      </div>
       <Card className="p-6 text-base leading-relaxed">
         <p>The PolAlpha Score (0–100) measures <b>skill</b>, not luck or volume. It rewards correct calls on <b>difficult</b> predictions, over a <b>large enough sample</b>, with <b>consistent</b> results. Every input is public and every outcome can be recomputed from market data.</p>
         <div className="mt-4 rounded-2xl bg-white p-4 font-mono text-base">

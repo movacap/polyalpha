@@ -15,12 +15,12 @@ describe('PolAlpha Consensus screens', () => {
     expect(btc.getAttribute('href')).toBe('/markets/BTC?h=7d')
   })
 
-  it('Markets timeframe filter changes every card link', async () => {
+  it('Markets timeframe and market dropdowns filter the cards', async () => {
     const user = userEvent.setup()
     renderApp('/')
-    await user.click(screen.getByRole('radio', { name: '30 days' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Timeframe' }), '30d')
     expect(screen.getByTestId('market-ETH').getAttribute('href')).toBe('/markets/ETH?h=30d')
-    await user.click(screen.getByRole('button', { name: 'Crypto' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Market' }), 'crypto')
     expect(screen.queryByTestId('market-SPX')).toBeNull()
   })
 
