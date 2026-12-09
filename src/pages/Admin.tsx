@@ -68,7 +68,7 @@ export default function Admin() {
             <Stat label="Users" value={formatNumber(users.length + 18240)} sub="+4,2 % this week" />
             <Stat label="Active subscriptions" value={formatNumber(totalSubs)} />
             <Stat label="Gross MRR" value={formatPrice(mrr, 0)} />
-            <Stat label="PolyAlpha revenue (20 %)" value={formatPrice(mrr * REVENUE_SPLIT.platform, 0)} />
+            <Stat label="PolAlpha revenue (20 %)" value={formatPrice(mrr * REVENUE_SPLIT.platform, 0)} />
             <Stat label="Predictions (24 h)" value={formatNumber(last24h)} />
             <Stat label="Total predictions" value={formatNumber(allPredictions.length)} />
             <Stat label="Open reports" value={formatNumber(openReports)} />
@@ -104,7 +104,7 @@ export default function Admin() {
       )}
 
       {tab === 'Subscriptions' && (
-        <Table head={['Trader', 'Price', 'Subscribers', 'Gross / month', 'Trader 80 %', 'PolyAlpha 20 %']}>
+        <Table head={['Trader', 'Price', 'Subscribers', 'Gross / month', 'Trader 80 %', 'PolAlpha 20 %']}>
           {[...TRADERS].sort((a, b) => b.subscribers * b.monthlyPrice - a.subscribers * a.monthlyPrice).map((t) => {
             const gross = t.subscribers * t.monthlyPrice
             return (
@@ -166,10 +166,10 @@ export default function Admin() {
           <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
             <Stat label="Gross (this month)" value={formatPrice(last.gross, 0)} />
             <Stat label="Paid to traders (80 %)" value={formatPrice(last.gross * REVENUE_SPLIT.trader, 0)} />
-            <Stat label="PolyAlpha (20 %)" value={formatPrice(last.gross * REVENUE_SPLIT.platform, 0)} />
+            <Stat label="PolAlpha (20 %)" value={formatPrice(last.gross * REVENUE_SPLIT.platform, 0)} />
             <Stat label="Subscriptions" value={formatCompact(last.subscriptions)} />
           </div>
-          <Table head={['Month', 'Subscriptions', 'Gross', 'Traders 80 %', 'PolyAlpha 20 %']}>
+          <Table head={['Month', 'Subscriptions', 'Gross', 'Traders 80 %', 'PolAlpha 20 %']}>
             {[...REVENUE_HISTORY].reverse().map((r) => (
               <tr key={r.month}>
                 <Td>{r.month}</Td>

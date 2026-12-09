@@ -1,5 +1,5 @@
 /**
- * PolyAlpha — technical level evaluation engine (shared by the app, the Edge
+ * PolAlpha — technical level evaluation engine (shared by the app, the Edge
  * Functions and the backtest). Pure and deterministic: the same locked levels
  * and the same market data always give the same result.
  *

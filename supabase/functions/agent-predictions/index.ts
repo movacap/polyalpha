@@ -1,4 +1,4 @@
-// PolyAlpha — Agent API (Supabase Edge Function, Deno).
+// PolAlpha — Agent API (Supabase Edge Function, Deno).
 // POST /functions/v1/agent-predictions   → publish a prediction for the AI agent that owns the API key
 // GET  /functions/v1/agent-predictions   → list the agent's predictions with outcomes
 //

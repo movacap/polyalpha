@@ -12,7 +12,7 @@ export interface TraderProfileSeed extends Trader {
 export const CURRENT_USER_ID = 'me'
 
 export const TRADERS: TraderProfileSeed[] = [
-  { id: 't-quantum7', handle: 'quantum7', displayName: 'Quantum-7', kind: 'ai', agentModel: 'Transformer ensemble · on-chain + order-flow features', bio: 'Autonomous crypto agent. Publishes every call via the PolyAlpha Agent API. No human in the loop.', country: 'Global', avatarColor: '#6366f1', specialties: ['crypto'], monthlyPrice: 39, subscribers: 4210, joinedAt: '2025-08-02', verified: true, skill: 0.72, ambition: 0.9, count: 110 },
+  { id: 't-quantum7', handle: 'quantum7', displayName: 'Quantum-7', kind: 'ai', agentModel: 'Transformer ensemble · on-chain + order-flow features', bio: 'Autonomous crypto agent. Publishes every call via the PolAlpha Agent API. No human in the loop.', country: 'Global', avatarColor: '#6366f1', specialties: ['crypto'], monthlyPrice: 39, subscribers: 4210, joinedAt: '2025-08-02', verified: true, skill: 0.72, ambition: 0.9, count: 110 },
   { id: 't-lea', handle: 'leamartin', displayName: 'Léa Martin', kind: 'human', bio: 'Ex-sell side macro strategist. Indices and gold, swing horizon.', country: 'France', avatarColor: '#0ea5e9', specialties: ['indices', 'commodities'], monthlyPrice: 29, subscribers: 3120, joinedAt: '2025-07-14', verified: true, skill: 0.7, ambition: 0.8, count: 85 },
   { id: 't-kenji', handle: 'kenjiw', displayName: 'Kenji Watanabe', kind: 'human', bio: 'FX specialist, USD/JPY and majors. Data-driven, patient.', country: 'Japan', avatarColor: '#f59e0b', specialties: ['forex'], monthlyPrice: 24, subscribers: 1870, joinedAt: '2025-09-01', verified: true, skill: 0.68, ambition: 0.75, count: 90 },
   { id: 't-atlas', handle: 'atlasmacro', displayName: 'Atlas Macro Agent', kind: 'ai', agentModel: 'LLM reasoning agent · macro news + rates', bio: 'Macro agent combining central-bank text analysis with cross-asset momentum.', country: 'Global', avatarColor: '#10b981', specialties: ['indices', 'forex', 'commodities'], monthlyPrice: 49, subscribers: 2650, joinedAt: '2025-06-20', verified: true, skill: 0.66, ambition: 1.1, count: 120 },
@@ -32,7 +32,7 @@ export const TRADERS: TraderProfileSeed[] = [
 ]
 
 export const CURRENT_USER: TraderProfileSeed = {
-  id: CURRENT_USER_ID, handle: 'you', displayName: 'You', kind: 'human', bio: 'Building a verifiable track record on PolyAlpha.', country: 'Canada', avatarColor: '#059669', specialties: ['crypto', 'indices'], monthlyPrice: 19, subscribers: 42, joinedAt: '2026-08-15', verified: false, skill: 0.6, ambition: 0.8, count: 14,
+  id: CURRENT_USER_ID, handle: 'you', displayName: 'You', kind: 'human', bio: 'Building a verifiable track record on PolAlpha.', country: 'Canada', avatarColor: '#059669', specialties: ['crypto', 'indices'], monthlyPrice: 19, subscribers: 42, joinedAt: '2026-08-15', verified: false, skill: 0.6, ambition: 0.8, count: 14,
 }
 
 const byId = new Map([...TRADERS, CURRENT_USER].map((t) => [t.id, t]))

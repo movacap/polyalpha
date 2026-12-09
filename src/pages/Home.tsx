@@ -8,11 +8,18 @@ import { MARKETS } from '../data/markets'
 import { CURRENT_USER_ID, getTrader } from '../data/traders'
 import { useApp, useLeaderboard } from '../store/AppStore'
 
+export function Wordmark({ className = 'text-xl' }: { className?: string }) {
+  return (
+    <span className={`whitespace-nowrap font-extrabold tracking-tight ${className}`}>
+      <span className="text-ink">Pol</span><span className="text-buy">Alpha</span>
+    </span>
+  )
+}
+
 export function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2" aria-label="PolyAlpha home">
-      <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden><rect width="64" height="64" rx="16" fill="#059669" /><path d="M16 42 L28 28 L36 35 L48 20" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <span className="text-xl font-extrabold tracking-tight">PolyAlpha</span>
+    <Link to="/" className="flex items-center" aria-label="PolAlpha home">
+      <Wordmark className="text-2xl" />
     </Link>
   )
 }

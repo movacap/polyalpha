@@ -74,7 +74,7 @@ const initialState: State = {
   livePredictions: [],
   subscriptions: ['t-quantum7', 't-lea', 't-kenji'],
   notifications: [
-    { id: 'n0', kind: 'system', title: 'Welcome to PolyAlpha', body: 'Everything you see is simulated data while we connect live markets.', at: new Date().toISOString(), read: false },
+    { id: 'n0', kind: 'system', title: 'Welcome to PolAlpha', body: 'Everything you see is simulated data while we connect live markets.', at: new Date().toISOString(), read: false },
   ],
   settings: { locale: 'fr-CA', push: false, notifyNew: true, notifyResults: true, notifyLevels: true, monthlyPrice: 19 },
   reports: SEED_REPORTS,
@@ -229,7 +229,7 @@ export function AppProvider({ children, disableRealtime = false }: { children: R
       showToast(`🔔 ${n.title}`)
       if (stateRef.current.settings.push && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
-          new Notification(`PolyAlpha · ${n.title}`, { body: n.body })
+          new Notification(`PolAlpha · ${n.title}`, { body: n.body })
         } catch {
           /* ignore */
         }
@@ -311,7 +311,7 @@ export interface LeaderboardRow {
 export type RankMetric = 'score' | 'technical' | 'direction' | 'target' | 'support' | 'resistance' | 'r1' | 'r2' | 'r3' | 's1' | 's2' | 's3'
 
 export const RANK_METRICS: { id: RankMetric; label: string }[] = [
-  { id: 'score', label: 'PolyAlpha Score' },
+  { id: 'score', label: 'PolAlpha Score' },
   { id: 'technical', label: 'Technical Score' },
   { id: 'direction', label: 'Direction accuracy' },
   { id: 'target', label: 'Target achievement' },

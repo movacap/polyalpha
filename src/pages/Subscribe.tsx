@@ -41,9 +41,9 @@ export default function Subscribe() {
         </ul>
         <div className="mt-5 space-y-2 rounded-2xl bg-white p-5 text-base">
           <div className="flex justify-between"><span className="text-muted">Goes to {t.displayName} ({REVENUE_SPLIT.trader * 100} %)</span><span className="num font-semibold">{formatPrice(t.monthlyPrice * REVENUE_SPLIT.trader)}</span></div>
-          <div className="mt-1 flex justify-between"><span className="text-muted">PolyAlpha platform fee ({REVENUE_SPLIT.platform * 100} %)</span><span className="num font-semibold">{formatPrice(t.monthlyPrice * REVENUE_SPLIT.platform)}</span></div>
+          <div className="mt-1 flex justify-between"><span className="text-muted">PolAlpha platform fee ({REVENUE_SPLIT.platform * 100} %)</span><span className="num font-semibold">{formatPrice(t.monthlyPrice * REVENUE_SPLIT.platform)}</span></div>
         </div>
-        <p className="mt-5 text-sm text-muted">You are paying for access to information and analysis. PolyAlpha does not execute trades, hold funds or offer financial advice. Past performance does not guarantee future results.</p>
+        <p className="mt-5 text-sm text-muted">You are paying for access to information and analysis. PolAlpha does not execute trades, hold funds or offer financial advice. Past performance does not guarantee future results.</p>
       </Card>
       <Button size="xl" className="mt-6" disabled={step === 'processing'} onClick={confirm}>
         {step === 'processing' ? 'Confirming…' : 'Continue to secure checkout'}

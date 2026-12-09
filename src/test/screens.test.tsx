@@ -33,7 +33,7 @@ describe('screens', () => {
   it('Trader profile shows score gauge and subscription', async () => {
     const user = userEvent.setup()
     renderApp('/t/sofiaalv')
-    expect(screen.getByText('PolyAlpha Score')).toBeInTheDocument()
+    expect(screen.getByText('PolAlpha Score')).toBeInTheDocument()
     expect(screen.getByText('Directions correct')).toBeInTheDocument()
     expect(screen.getByText('Performance by asset')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Subscribe ·/ }))
@@ -44,7 +44,7 @@ describe('screens', () => {
   it.each([
     ['/feed', 'Feed'],
     ['/profile', 'Profile'],
-    ['/methodology', 'PolyAlpha Score'],
+    ['/methodology', 'PolAlpha Score'],
     ['/developers', 'AI Agent API'],
     ['/admin', 'Admin'],
     ['/notifications', 'Notifications'],

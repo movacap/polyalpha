@@ -84,7 +84,7 @@ export function computeTraderStats(preds: Prediction[], evalOf: (p: Prediction) 
   }
 }
 
-/** Revenue split: 80 % trader / 20 % PolyAlpha. */
+/** Revenue split: 80 % trader / 20 % PolAlpha. */
 export const REVENUE_SPLIT = { trader: 0.8, platform: 0.2 } as const
 export const traderMonthlyRevenue = (subscribers: number, price: number) => subscribers * price * REVENUE_SPLIT.trader
 

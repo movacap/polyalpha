@@ -12,9 +12,9 @@ export default function Methodology() {
   const W = SCORE_PARAMS.weights
   return (
     <div className="max-w-3xl">
-      <PageHeader title="PolyAlpha Score" subtitle="Transparent methodology · v1" back />
+      <PageHeader title="PolAlpha Score" subtitle="Transparent methodology · v1" back />
       <Card className="p-6 text-base leading-relaxed">
-        <p>The PolyAlpha Score (0–100) measures <b>skill</b>, not luck or volume. It rewards correct calls on <b>difficult</b> predictions, over a <b>large enough sample</b>, with <b>consistent</b> results. Every input is public and every outcome can be recomputed from market data.</p>
+        <p>The PolAlpha Score (0–100) measures <b>skill</b>, not luck or volume. It rewards correct calls on <b>difficult</b> predictions, over a <b>large enough sample</b>, with <b>consistent</b> results. Every input is public and every outcome can be recomputed from market data.</p>
         <div className="mt-4 rounded-2xl bg-white p-4 font-mono text-base">
           Score = 100 × ( {W.accuracy} × A* + {W.consistency} × C + {W.difficulty} × D )
         </div>
@@ -95,7 +95,7 @@ function TechnicalMethodology() {
           <li><b>D</b> difficulty and <b>C</b> consistency only count in proportion to accuracy.</li>
           <li><b>V</b> level coverage = tested ÷ published. Publishing far, unrealistic levels that are never reached lowers it.</li>
           <li>Levels closer than {T.trivialZ} σ to the reference are trivial and excluded. Repeating the same level on the same market is discounted (weight ÷ cluster size).</li>
-          <li>The score becomes <b>official</b> after {T.officialMinTests} eligible tests over at least {T.officialMinPredictions} predictions. It is separate from the PolyAlpha Score, so Simple and Pro traders stay comparable.</li>
+          <li>The score becomes <b>official</b> after {T.officialMinTests} eligible tests over at least {T.officialMinPredictions} predictions. It is separate from the PolAlpha Score, so Simple and Pro traders stay comparable.</li>
         </ul>
       </Card>
 

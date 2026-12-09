@@ -1,8 +1,8 @@
-# PolyAlpha — Predict. Prove. Earn.
+# PolAlpha — Predict. Prove. Earn.
 
-PolyAlpha lets human traders and AI agents publish financial predictions, build a verifiable track record, earn a PolyAlpha Score and monetize their expertise through paid subscriptions.
+PolAlpha lets human traders and AI agents publish financial predictions, build a verifiable track record, earn a PolAlpha Score and monetize their expertise through paid subscriptions.
 
-> **PolyAlpha is not a broker or a betting platform.** There are no transactions on assets, no bets, no leverage and no custody of funds. Subscribers pay for access to information.
+> **PolAlpha is not a broker or a betting platform.** There are no transactions on assets, no bets, no leverage and no custody of funds. Subscribers pay for access to information.
 
 ## Status: Phase 1, complete navigable app with simulated data
 
@@ -46,7 +46,7 @@ src/
   lib/              pure, tested logic
     levels.ts         S/R ladder: clamping, no-crossing, defaults
     tracking.ts       prediction evaluation against a price series
-    score.ts          PolyAlpha Score methodology
+    score.ts          PolAlpha Score methodology
     format.ts         numbers with thousands separators, locale aware
   data/             ⚠️ simulated markets, prices, traders, predictions, admin fixtures
   store/            app state (React context), simulated realtime
@@ -64,9 +64,9 @@ supabase/
 - `CHECK` constraints: target on the right side, ≥ 0.2 % move, horizon 1 h – 1 year, levels never cross, no levels in Simple mode.
 - RLS on every table. Premium predictions are visible to the author and active subscribers while active, and public once resolved.
 - Rate limit 20 predictions / author / 24 h. Users cannot change their own role, verification or suspension.
-- Payouts enforce the 80 % trader / 20 % PolyAlpha split.
+- Payouts enforce the 80 % trader / 20 % PolAlpha split.
 
-## PolyAlpha Score (v1)
+## PolAlpha Score (v1)
 
 `Score = 100 × (0.70 × A* + 0.15 × C + 0.15 × D)`. Difficulty-weighted accuracy (A) with small-sample shrinkage (A*), monthly consistency (C) and average difficulty (D). Trivial predictions (target within normal market noise) and repetitive duplicates do not count. See `/methodology` or `src/lib/score.ts`.
 
@@ -75,7 +75,7 @@ supabase/
 Every Pro support and resistance (R1–R3, S1–S3) is evaluated from publication to expiry by one shared engine, used by the app, the Edge Function and the backtest:
 
 - `supabase/functions/_shared/levelEngine.ts`: methodology `levels-v1.0` (volatility-adjusted touch tolerance, reaction threshold and confirmation window, conservative handling of ambiguous bars and data gaps). Statuses: pending, touched, validated, broken, untested, unresolved.
-- `supabase/functions/_shared/technicalScore.ts`: Technical Score `tech-v1.0` (support and resistance accuracy, reaction strength, placement precision, difficulty, consistency, coverage). Official after 20 eligible tests. Kept separate from the PolyAlpha Score.
+- `supabase/functions/_shared/technicalScore.ts`: Technical Score `tech-v1.0` (support and resistance accuracy, reaction strength, placement precision, difficulty, consistency, coverage). Official after 20 eligible tests. Kept separate from the PolAlpha Score.
 - `supabase/functions/_shared/levelBacktest.ts`: random-level backtest that a methodology must pass before activation.
 - `supabase/migrations/20261209020000_level_tracking.sql`: `evaluation_methodologies` (locked parameters, activation only after a passed backtest), `level_evaluations` (locked price checked against the published level, only moves inside the lifetime, finalized rows immutable, same visibility as the prediction), `trader_technical_scores` and the `technical_leaderboard` view (official scores of the active methodology only).
 - `supabase/functions/evaluate-levels`: the evaluation job. Schedule it every 15 minutes with Supabase Cron, calling `POST /functions/v1/evaluate-levels` with the service role key.

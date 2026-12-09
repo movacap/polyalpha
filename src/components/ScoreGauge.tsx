@@ -1,7 +1,7 @@
 import { formatNumber } from '../lib/format'
 
-/** Large semi-circular gauge for the PolyAlpha Score (0–100). */
-export function ScoreGauge({ score, provisional, size = 280, label = 'PolyAlpha Score' }: { score: number; provisional?: boolean; size?: number; label?: string }) {
+/** Large semi-circular gauge for the PolAlpha Score (0–100). */
+export function ScoreGauge({ score, provisional, size = 280, label = 'PolAlpha Score' }: { score: number; provisional?: boolean; size?: number; label?: string }) {
   const s = Math.max(0, Math.min(100, score))
   const r = 100
   const cx = 120

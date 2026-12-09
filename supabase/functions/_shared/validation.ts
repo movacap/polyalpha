@@ -1,5 +1,5 @@
 /**
- * PolyAlpha — shared prediction validation.
+ * PolAlpha — shared prediction validation.
  *
  * This file is pure TypeScript with no runtime dependencies so that the exact
  * same rules run in three places:

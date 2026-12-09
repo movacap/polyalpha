@@ -1,4 +1,4 @@
-// PolyAlpha — technical level evaluation job (Supabase Edge Function, Deno).
+// PolAlpha — technical level evaluation job (Supabase Edge Function, Deno).
 // Scheduled every 15 minutes (Supabase cron → POST /functions/v1/evaluate-levels
 // with the service role key). For every Pro prediction whose levels are not all
 // finalized, it loads market prices strictly after publication and up to expiry,

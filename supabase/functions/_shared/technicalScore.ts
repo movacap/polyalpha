@@ -1,5 +1,5 @@
 /**
- * PolyAlpha Technical Score — "tech-v1.0" (0–100), separate from the PolyAlpha Score.
+ * PolAlpha Technical Score — "tech-v1.0" (0–100), separate from the PolAlpha Score.
  * It measures how well a trader's support and resistance levels hold.
  *
  * Eligible test: a level whose status is VALIDATED or BROKEN and whose distance

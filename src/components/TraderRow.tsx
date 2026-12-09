@@ -28,7 +28,7 @@ export function TraderRow({ trader, stats, rank, metric = 'score' }: { trader: T
           {metric === 'score' ? (
             <>Tech <span className="num">{t.eligibleTests ? formatNumber(t.score, 1) : '—'}</span> · <span className="num">{Math.round(b.directionRate * 100)} %</span> direction · <span className="num">{formatPrice(trader.monthlyPrice, 0)}</span>/mo</>
           ) : (
-            <>PolyAlpha <span className="num">{formatNumber(b.score, 1)}</span> · <span className="num">{b.resolved}</span> resolved · <span className="num">{t.eligibleTests}</span> level tests</>
+            <>PolAlpha <span className="num">{formatNumber(b.score, 1)}</span> · <span className="num">{b.resolved}</span> resolved · <span className="num">{t.eligibleTests}</span> level tests</>
           )}
         </div>
       </div>

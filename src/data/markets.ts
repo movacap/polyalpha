@@ -4,6 +4,7 @@ import type { AssetClass, Market } from '../types'
 export const MARKETS: Market[] = [
   { symbol: 'BTC', name: 'Bitcoin', assetClass: 'crypto', decimals: 2, annualVol: 0.55, price: 92450, change24h: -0.0182, icon: '₿', unit: 'usd' },
   { symbol: 'ETH', name: 'Ethereum', assetClass: 'crypto', decimals: 2, annualVol: 0.7, price: 3180.4, change24h: 0.0241, icon: 'Ξ', unit: 'usd' },
+  { symbol: 'XRP', name: 'XRP', assetClass: 'crypto', decimals: 4, annualVol: 0.8, price: 2.1846, change24h: 0.0156, icon: 'X', unit: 'usd' },
   { symbol: 'SOL', name: 'Solana', assetClass: 'crypto', decimals: 2, annualVol: 0.85, price: 142.35, change24h: 0.0412, icon: '◎', unit: 'usd' },
   { symbol: 'XAU', name: 'Gold', assetClass: 'commodities', decimals: 2, annualVol: 0.16, price: 4215.8, change24h: 0.0034, icon: 'Au', unit: 'usd' },
   { symbol: 'XAG', name: 'Silver', assetClass: 'commodities', decimals: 2, annualVol: 0.28, price: 52.4, change24h: -0.0071, icon: 'Ag', unit: 'usd' },

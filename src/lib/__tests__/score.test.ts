@@ -20,7 +20,7 @@ function item(opts: { movePct: number; days: number; hit: boolean; dir: boolean;
   return { prediction: p, evaluation: e, market: { annualVol: 0.5 } }
 }
 
-describe('PolyAlpha Score', () => {
+describe('PolAlpha Score', () => {
   it('difficulty is move ÷ expected volatility over the horizon', () => {
     const z = difficulty(item({ movePct: 0.1, days: 365, hit: true, dir: true }).prediction, 0.5)
     expect(z).toBeCloseTo(0.2)

@@ -1,5 +1,5 @@
 /**
- * PolyAlpha Score — transparent methodology (0–100).
+ * PolAlpha Score — transparent methodology (0–100).
  *
  * For every resolved prediction i:
  *   difficulty  zᵢ = |target − ref| / ref  ÷  (σ_asset · √(horizon in years))

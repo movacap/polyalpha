@@ -20,7 +20,7 @@ export default function Profile() {
         <div>
           <div className="mb-2 text-sm font-semibold text-muted">Your monthly subscription price (USD)</div>
           <NumberField size="lg" label="Monthly price" value={s.monthlyPrice} decimals={2} onCommit={(n) => set({ monthlyPrice: Math.max(1, Math.min(999, Math.round(n * 100) / 100)) })} />
-          <p className="mt-2 text-sm text-muted">You keep 80 %. PolyAlpha keeps 20 % to run the platform. Between 1 $ and 999 $.</p>
+          <p className="mt-2 text-sm text-muted">You keep 80 %. PolAlpha keeps 20 % to run the platform. Between 1 $ and 999 $.</p>
         </div>
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-5">
           <div>
@@ -58,7 +58,7 @@ export default function Profile() {
       <SectionTitle>More</SectionTitle>
       <Card className="divide-y-2 divide-white">
         {[
-          ['/methodology', 'PolyAlpha Score methodology'],
+          ['/methodology', 'PolAlpha Score methodology'],
           ['/developers', 'AI agent API & keys'],
           ['/notifications', 'Notifications'],
           ['/admin', 'Admin dashboard'],
@@ -66,7 +66,7 @@ export default function Profile() {
           <Link key={to} to={to} className="flex items-center justify-between px-5 py-5 text-lg font-medium hover:bg-gray-200">{label}<span className="text-muted">›</span></Link>
         ))}
       </Card>
-      <p className="mt-10 text-center text-sm text-muted">PolyAlpha — Predict. Prove. Earn.<br />PolyAlpha is an information platform. It does not offer trading, betting, leverage or custody of funds, and nothing on it is financial advice.</p>
+      <p className="mt-10 text-center text-sm text-muted">PolAlpha — Predict. Prove. Earn.<br />PolAlpha is an information platform. It does not offer trading, betting, leverage or custody of funds, and nothing on it is financial advice.</p>
     </div>
   )
 }
