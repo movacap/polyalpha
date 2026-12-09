@@ -43,13 +43,15 @@ describe('Prediction detail (design system)', () => {
     const dir = screen.getByTestId('direction-card')
     const tf = screen.getByTestId('timeframe-card')
     expect(dir).toHaveTextContent(pro.direction)
-    expect(dir).toHaveTextContent(pro.direction === 'BUY' ? 'Bullish' : 'Bearish')
+    expect(dir).not.toHaveTextContent(/Bullish|Bearish/)
     expect(dir.className).toContain(pro.direction === 'BUY' ? 'bg-buy-soft' : 'bg-sell-soft')
     const before = tf.textContent
-    expect(before).toMatch(/Timeframe/)
-    // Cards come right after the header and before the prices.
-    const price = screen.getAllByText(/^(Current|Final) price$/)[0]
-    expect(tf.compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(before).toMatch(/^Timeframe\d+ (hours?|days?|year)$/)
+    expect(before).not.toMatch(/🔒/)
+    // Hierarchy: asset name, prices, then direction / timeframe, then the chart.
+    const target = screen.getAllByText(/^Price target/)[0]
+    expect(target.compareDocumentPosition(dir) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(tf.compareDocumentPosition(screen.getByTestId('prediction-chart')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // No duplicate small direction pill in the header.
     expect(screen.getByRole('heading', { level: 1 }).parentElement).not.toHaveTextContent(/\b(BUY|SELL)\b/)
     for (const id of ['1H', '1W', '1M']) {

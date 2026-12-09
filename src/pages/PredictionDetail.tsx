@@ -161,14 +161,15 @@ export default function PredictionDetail() {
   return (
     <div className="space-y-3 pb-4">
       {/* 1. Asset, direction, timeframe, status */}
-      <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-white/90 px-4 pb-2 pt-4 backdrop-blur">
+      <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-white/90 px-4 pb-2 pt-3 backdrop-blur">
         <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card text-xl">‹</button>
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-card text-base font-black">{m.icon || m.symbol[0]}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold">{m.name}</h1>
-          <div className="mt-0.5 truncate text-sm text-muted">{m.symbol} · {p.mode === 'pro' ? 'Pro' : 'Simple'} prediction</div>
+          <h1 className="truncate text-[clamp(28px,8.6vw,36px)] font-bold leading-[1.1] tracking-tight">{m.name}</h1>
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
+            <span className="truncate">{m.icon ? `${m.icon} ` : ''}{m.symbol} · {p.mode === 'pro' ? 'Pro' : 'Simple'} prediction</span>
+            <span className="shrink-0"><StatusBadge status={e.status} /></span>
+          </div>
         </div>
-        <StatusBadge status={e.status} />
       </header>
 
       {/* 2. Trader and timestamp */}
@@ -185,21 +186,18 @@ export default function PredictionDetail() {
         </div>
       )}
 
-      {/* Direction and locked prediction timeframe */}
-      <HeaderCards p={p} />
-
       {/* 3. Current price */}
       <div className="rounded-3xl bg-card p-2">
-        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">{e.status === 'active' ? 'Current price' : 'Final price'}</div>
-        <div className="rounded-2xl bg-white px-3.5 py-3">
+        <div className="px-3 pb-1 pt-1 text-sm font-medium text-muted">{e.status === 'active' ? 'Current price' : 'Final price'}</div>
+        <div className="rounded-2xl bg-white px-3.5 py-2.5">
           <BigPrice price={formatMarketPrice(m, e.currentPrice)} pct={pctOf(e.currentPrice)} />
         </div>
       </div>
 
       {/* 4. Target price */}
       <div className={cx('rounded-3xl p-2', bullish ? 'bg-buy-soft' : 'bg-sell-soft')}>
-        <div className="px-3 pb-1 pt-1.5 text-sm font-medium text-muted">Price target{p.targetLevel && !locked ? ` · ${p.targetLevel.toUpperCase()}` : ''}</div>
-        <div className="rounded-2xl bg-white px-3.5 py-3">
+        <div className="px-3 pb-1 pt-1 text-sm font-medium text-muted">Price target{p.targetLevel && !locked ? ` · ${p.targetLevel.toUpperCase()}` : ''}</div>
+        <div className="rounded-2xl bg-white px-3.5 py-2.5">
           {locked ? (
             <div className="flex items-center justify-between gap-3">
               <span className="price-main select-none text-gray-300 blur-[8px]" aria-hidden>{formatMarketPrice(m, p.referencePrice * 1.1)}</span>
@@ -210,6 +208,9 @@ export default function PredictionDetail() {
           )}
         </div>
       </div>
+
+      {/* Direction and locked prediction timeframe */}
+      <HeaderCards p={p} />
 
       {/* 5. Interactive chart */}
       <PredictionChart
@@ -297,26 +298,22 @@ function Outcome({ label, value, good }: { label: string; value: string; good: b
 function HeaderCards({ p }: { p: Prediction }) {
   const buy = p.direction === 'BUY'
   const tf = timeframeDisplay(p.timeframe, p.publishedAt, p.expiresAt)
-  const card = 'flex min-h-[132px] min-w-0 flex-col justify-between rounded-3xl px-4 py-3.5'
+  const card = 'flex h-[90px] min-w-0 flex-col justify-between rounded-3xl p-[14px]'
+  const value = 'truncate text-[clamp(22px,7vw,28px)] font-bold leading-none'
   return (
     <div className="grid grid-cols-2 gap-3" data-testid="header-cards">
-      <div className={cx(card, buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')} data-testid="direction-card">
-        <div className="text-sm font-semibold uppercase tracking-wide opacity-80">Direction</div>
-        <div className="flex items-center gap-2">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <div className={cx(card, buy ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')} data-testid="direction-card" aria-label={`Direction: ${p.direction}`}>
+        <div className="text-sm font-medium opacity-80">Direction</div>
+        <div className="flex items-center gap-1.5">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
             {buy ? <path d="M7 17 17 7M8 7h9v9" /> : <path d="M7 7l10 10M17 8v9H8" />}
           </svg>
-          <span className="text-[clamp(32px,10vw,40px)] font-bold leading-none">{p.direction}</span>
+          <span className={value}>{p.direction}</span>
         </div>
-        <div className="text-base font-semibold">{buy ? 'Bullish' : 'Bearish'}</div>
       </div>
       <div className={cx(card, 'bg-card text-ink')} data-testid="timeframe-card">
-        <div className="flex items-center justify-between gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
-          <span className="truncate">Timeframe</span>
-          <span aria-label="Locked" title="Locked at publication">🔒</span>
-        </div>
-        <div className="num text-[clamp(32px,10vw,40px)] font-bold leading-none">{tf.short}</div>
-        <div className="truncate text-base font-semibold text-muted">{tf.long}</div>
+        <div className="text-sm font-medium text-muted">Timeframe</div>
+        <div className={value}>{tf.long}</div>
       </div>
     </div>
   )

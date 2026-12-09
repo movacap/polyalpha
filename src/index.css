@@ -28,7 +28,7 @@ body {
 
 .num { font-variant-numeric: tabular-nums; letter-spacing: normal; }
 /* YooSet type scale for figures */
-.price-main { font-size: 40px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: normal; }
+.price-main { font-size: clamp(30px, 9vw, 36px); line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: normal; }
 .price-secondary { font-size: 30px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: normal; }
 
 /* Range slider — large thumb, easy on touch. */

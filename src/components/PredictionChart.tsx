@@ -269,7 +269,7 @@ export function PredictionChart({
       data-testid="prediction-chart"
     >
       <div className={cx('flex flex-col rounded-2xl bg-white', full && 'flex-1')}>
-        <div className="px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Chart interval · display only</div>
+        <div className="px-3 pt-2 text-sm font-medium text-muted">Chart interval</div>
         <div className="flex items-center gap-2 px-3 pt-1.5">
           <div className="flex gap-1 rounded-xl bg-card p-1" role="radiogroup" aria-label="Chart interval">
             {INTERVALS.map((i) => (
